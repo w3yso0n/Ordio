@@ -1,7 +1,8 @@
 import { Column, Entity } from 'typeorm';
 import { TenantEntity } from './tenant.entity';
 
-export type UserRole = 'owner' | 'admin' | 'cashier';
+/** manager = encargado de una sucursal: entra al panel pero solo ve su sucursal. */
+export type UserRole = 'owner' | 'admin' | 'manager' | 'cashier';
 
 @Entity({ name: 'users' })
 export class User extends TenantEntity {

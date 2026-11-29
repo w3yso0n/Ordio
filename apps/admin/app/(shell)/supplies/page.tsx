@@ -2,8 +2,9 @@
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
+import { centsToInput, mxn, pesosToCents } from '@/lib/format';
 import { showBlocked } from '@/lib/blocked';
-import { Alert, Button, EmptyState, Field, Input, PageHeader, Panel, Select } from '@/components/ui';
+import { Alert, Button, EmptyState, Field, Input, PageHeader, Panel, Select, LoadError } from '@/components/ui';
 
 type SupplyRow = {
   id: string;
@@ -12,10 +13,6 @@ type SupplyRow = {
   year: number;
   month: number;
 };
-
-function mxn(cents: number) {
-  return `$${((cents ?? 0) / 100).toFixed(2)}`;
-}
 
 function monthOptions() {
   const now = new Date();
@@ -34,6 +31,7 @@ function monthOptions() {
 export default function SuppliesPage() {
   const options = useMemo(monthOptions, []);
   const [year, setYear] = useState(options[0].year);
+  const [loadError, setLoadError] = useState('');
   const [month, setMonth] = useState(options[0].month);
   const [rows, setRows] = useState<SupplyRow[]>([]);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
@@ -46,11 +44,11 @@ export default function SuppliesPage() {
   async function load(nextYear = year, nextMonth = month) {
     const list: SupplyRow[] = await api(`/admin/supplies?year=${nextYear}&month=${nextMonth}`);
     setRows(list);
-    setAmounts(Object.fromEntries(list.map((row) => [row.id, (row.amountCents / 100).toFixed(2)])));
+    setAmounts(Object.fromEntries(list.map((row) => [row.id, centsToInput(row.amountCents)])));
   }
 
   useEffect(() => {
-    load().catch(() => undefined);
+    load().catch((err: Error) => setLoadError(err.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -83,8 +81,8 @@ export default function SuppliesPage() {
           method: 'POST',
           body: JSON.stringify({ name }),
         });
-        const amountCents = Math.round(Number(newAmount || 0) * 100);
-        if (created?.id && Number.isFinite(amountCents) && amountCents > 0) {
+        const amountCents = pesosToCents(newAmount);
+        if (created?.id && amountCents) {
           await api(`/admin/supplies/${created.id}/expense`, {
             method: 'PUT',
             body: JSON.stringify({ year, month, amountCents }),
@@ -104,9 +102,9 @@ export default function SuppliesPage() {
     setError('');
     setSavingId(row.id);
     try {
-      const amountCents = Math.round(Number(raw || 0) * 100);
-      if (!Number.isFinite(amountCents) || amountCents < 0) {
-        throw new Error('El costo debe ser un número válido.');
+      const amountCents = pesosToCents(raw ?? '');
+      if (amountCents == null) {
+        throw new Error('El costo debe ser un número válido, por ejemplo 250 o 250.50.');
       }
       await api(`/admin/supplies/${row.id}/expense`, {
         method: 'PUT',
@@ -137,8 +135,7 @@ export default function SuppliesPage() {
 
   const monthLabel = options.find((item) => item.year === year && item.month === month)?.label ?? '';
   const totalCents = rows.reduce((sum, row) => {
-    const value = Math.round(Number(amounts[row.id] || 0) * 100);
-    return sum + (Number.isFinite(value) ? value : 0);
+    return sum + (pesosToCents(amounts[row.id] ?? '') ?? 0);
   }, 0);
 
   return (
@@ -147,6 +144,7 @@ export default function SuppliesPage() {
         title="Suministros"
         description="Ingredientes y gastos del mes: jitomate, tortillas, carne y lo que uses para armar los tacos."
       />
+      {loadError ? <LoadError message={loadError} /> : null}
       <Field label="Mes">
         <Select value={`${year}-${month}`} onChange={(e) => onMonthChange(e.target.value)}>
           {options.map((item) => (
@@ -207,7 +205,7 @@ export default function SuppliesPage() {
                       value={amounts[row.id] ?? ''}
                       onChange={(e) => setAmounts((current) => ({ ...current, [row.id]: e.target.value }))}
                       onBlur={(e) => {
-                        if (e.target.value !== (row.amountCents / 100).toFixed(2)) {
+                        if (e.target.value !== centsToInput(row.amountCents)) {
                           void saveExpense(row, e.target.value);
                         }
                       }}
@@ -265,7 +263,7 @@ export default function SuppliesPage() {
                             value={amounts[row.id] ?? ''}
                             onChange={(e) => setAmounts((current) => ({ ...current, [row.id]: e.target.value }))}
                             onBlur={(e) => {
-                              if (e.target.value !== (row.amountCents / 100).toFixed(2)) {
+                              if (e.target.value !== centsToInput(row.amountCents)) {
                                 void saveExpense(row, e.target.value);
                               }
                             }}

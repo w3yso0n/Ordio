@@ -33,11 +33,16 @@ export function shouldQueueLocally(err: unknown): boolean {
   return /sin conexión|invalid token/i.test(text);
 }
 
+/** El servidor rechazó porque la sucursal no tiene el día abierto. */
+export function isCashClosedError(err: unknown): boolean {
+  return /no hay caja abierta/i.test(errorText(err));
+}
+
 export function saleErrorMessage(err: unknown): string {
   const status = (err as { status?: number })?.status;
   const raw = ((err as Error)?.message || errorText(err)).trim();
   if (/caja abierta/i.test(raw)) {
-    return 'Hoy no hay caja abierta. Ábrela desde el panel para enviar a cocina o cobrar.';
+    return 'Hoy no hay caja abierta. Abre el día para enviar a cocina o cobrar.';
   }
   if (/order not found/i.test(raw) || status === 404) {
     return 'Esta cuenta ya no está en el servidor. Cierra sesión, activa de nuevo la caja y arma el pedido otra vez.';

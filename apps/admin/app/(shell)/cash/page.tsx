@@ -1,11 +1,12 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { showBlocked } from '@/lib/blocked';
-import { Alert, Button, EmptyState, Field, Input, Metric, PageHeader, Panel, Select } from '@/components/ui';
+import { centsToInput, dateTime, mxn, pesosToCents, timeOnly } from '@/lib/format';
+import { useBranches, useVisiblePolling } from '@/lib/hooks';
+import { Alert, Button, EmptyState, Field, Input, Metric, PageHeader, Panel, Select, LoadError } from '@/components/ui';
 
-type Branch = { id: string; name: string };
 type Session = {
   id: string;
   status: 'open' | 'closed';
@@ -16,57 +17,69 @@ type Session = {
   openedAt: string;
   closedAt: string | null;
 };
+type MovementType = 'deposit' | 'withdrawal' | 'expense';
+type Movement = { id: string; type: MovementType; amountCents: number; note: string | null; createdAt: string };
 type Summary = {
   salesCount: number;
   cashSalesCents: number;
   transferSalesCents: number;
+  depositsCents: number;
+  withdrawalsCents: number;
+  expensesCents: number;
   expectedClosingCents: number;
   openChecksCount: number;
   openChecks: Array<{ id: string; dailyNumber: number | null; totalCents: number }>;
 };
-type CashDay = { session: Session | null; summary: Summary | null; history: Session[] };
+type CashDay = { session: Session | null; summary: Summary | null; history: Session[]; movements?: Movement[] };
 
-function mxn(cents: number) {
-  return `$${(cents / 100).toFixed(2)}`;
-}
+const MOVEMENT_LABEL: Record<MovementType, string> = {
+  expense: 'Gasto',
+  withdrawal: 'Retiro',
+  deposit: 'Entrada',
+};
 
-function pesosToCents(value: string) {
-  return Math.round(Number(value.replace(',', '.')) * 100);
-}
+const MOVEMENT_HINT: Record<MovementType, string> = {
+  expense: 'Pagaste algo con efectivo del cajón (gas, hielo, tortillas…).',
+  withdrawal: 'Sacaste efectivo del cajón (para depositar, para el dueño…).',
+  deposit: 'Metiste efectivo al cajón (cambio, préstamo…).',
+};
+
+const REFRESH_MS = 15_000;
 
 export default function CashPage() {
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [branchId, setBranchId] = useState('');
+  const { branches, branchId, setBranchId, error: branchesError } = useBranches();
+  const [loadError, setLoadError] = useState('');
   const [data, setData] = useState<CashDay | null>(null);
   const [opening, setOpening] = useState('0');
   const [closing, setClosing] = useState('0');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [moveType, setMoveType] = useState<MovementType>('expense');
+  const [moveAmount, setMoveAmount] = useState('');
+  const [moveNote, setMoveNote] = useState('');
+  const sessionIdRef = useRef<string | null>(null);
 
-  async function load(id: string) {
-    if (!id) {
-      setData(null);
-      return;
-    }
+  const load = useCallback(async (id: string, resetInputs = true) => {
     const next: CashDay = await api(`/admin/cash?branchId=${id}`);
     setData(next);
-    if (next.summary) setClosing((next.summary.expectedClosingCents / 100).toFixed(2));
-  }
-
-  useEffect(() => {
-    (async () => {
-      const list = await api('/admin/branches');
-      setBranches(list);
-      const preferred = list[0]?.id ?? '';
-      setBranchId(preferred);
-      if (preferred) await load(preferred);
-    })().catch(() => undefined);
+    const sessionChanged = sessionIdRef.current !== (next.session?.id ?? null);
+    sessionIdRef.current = next.session?.id ?? null;
+    if (next.summary && (resetInputs || sessionChanged)) {
+      setClosing(centsToInput(next.summary.expectedClosingCents));
+    }
   }, []);
 
-  async function onBranchChange(id: string) {
+  useEffect(() => {
+    // Carga en un callback (no dentro del efecto) para no encadenar renders.
+    if (branchId) Promise.resolve(branchId).then((id) => load(id)).catch((err: Error) => setLoadError(err.message));
+  }, [branchId, load]);
+
+  /* La caja también puede abrir el día y cobrar: refresca mientras la pestaña está visible. */
+  useVisiblePolling(() => (busy ? undefined : load(branchId, false)), REFRESH_MS, Boolean(branchId));
+
+  function onBranchChange(id: string) {
     setBranchId(id);
     setError('');
-    await load(id);
   }
 
   async function openDay(e: FormEvent) {
@@ -76,16 +89,60 @@ export default function CashPage() {
       showBlocked('Elige una sucursal para abrir el día.', setError);
       return;
     }
+    const openingAmountCents = pesosToCents(opening);
+    if (openingAmountCents == null) {
+      setError('Escribe un fondo válido, por ejemplo 500 o 500.50');
+      return;
+    }
     setBusy(true);
     try {
       await api('/admin/cash/open', {
         method: 'POST',
-        body: JSON.stringify({ branchId, openingAmountCents: pesosToCents(opening) }),
+        body: JSON.stringify({ branchId, openingAmountCents }),
       });
       setOpening('0');
       await load(branchId);
     } catch (err) {
       showBlocked((err as Error).message, setError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addMovement(e: FormEvent) {
+    e.preventDefault();
+    setError('');
+    if (!data?.session) return;
+    const amountCents = pesosToCents(moveAmount);
+    if (!amountCents) {
+      setError('Escribe un monto mayor a 0, por ejemplo 150 o 150.50');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api(`/admin/cash/${data.session.id}/movements`, {
+        method: 'POST',
+        body: JSON.stringify({ type: moveType, amountCents, note: moveNote.trim() || null }),
+      });
+      setMoveAmount('');
+      setMoveNote('');
+      await load(branchId, false);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeMovement(movement: Movement) {
+    if (!confirm(`¿Borrar ${MOVEMENT_LABEL[movement.type].toLowerCase()} de ${mxn(movement.amountCents)}?`)) return;
+    setError('');
+    setBusy(true);
+    try {
+      await api(`/admin/cash/movements/${movement.id}`, { method: 'DELETE' });
+      await load(branchId, false);
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -102,11 +159,16 @@ export default function CashPage() {
       );
       return;
     }
+    const declaredClosingCents = pesosToCents(closing);
+    if (declaredClosingCents == null) {
+      setError('Escribe el efectivo contado, por ejemplo 1250 o 1250.50');
+      return;
+    }
     setBusy(true);
     try {
       await api(`/admin/cash/${data.session.id}/close`, {
         method: 'POST',
-        body: JSON.stringify({ declaredClosingCents: pesosToCents(closing) }),
+        body: JSON.stringify({ declaredClosingCents }),
       });
       await load(branchId);
     } catch (err) {
@@ -119,6 +181,9 @@ export default function CashPage() {
   const open = data?.session?.status === 'open' ? data.session : null;
   const summary = data?.summary;
   const history = data?.history ?? [];
+  const movements = data?.movements ?? [];
+  const cashOutCents = (summary?.withdrawalsCents ?? 0) + (summary?.expensesCents ?? 0);
+  const cashInCents = summary?.depositsCents ?? 0;
 
   return (
     <div>
@@ -126,9 +191,10 @@ export default function CashPage() {
         title="Caja del día"
         description="Fondo, efectivo, transferencia y corte. El detalle de lo que pidieron está en Ventas."
       />
+      {loadError || branchesError ? <LoadError message={loadError || branchesError} /> : null}
       <div className="mb-5">
         <Field label="Sucursal">
-          <Select value={branchId} onChange={(e) => void onBranchChange(e.target.value)}>
+          <Select value={branchId} onChange={(e) => onBranchChange(e.target.value)}>
             {branches.length === 0 ? <option value="">Sin sucursales</option> : null}
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
@@ -165,14 +231,98 @@ export default function CashPage() {
           <Panel className="p-5 md:p-6">
             <div className="mb-4 md:mb-6">
               <div className="text-xs font-bold tracking-[0.16em] text-brand">DÍA ABIERTO</div>
-              <p className="mt-1 text-sm text-muted">Desde {new Date(open.openedAt).toLocaleString('es-MX')}</p>
+              <p className="mt-1 text-sm text-muted">Desde {dateTime(open.openedAt)}</p>
             </div>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-0">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-5 md:gap-0">
               <Metric label="Fondo inicial" value={mxn(open.openingAmountCents)} />
               <Metric label="Ventas efectivo" value={mxn(summary?.cashSalesCents ?? 0)} />
               <Metric label="Transferencia" value={mxn(summary?.transferSalesCents ?? 0)} />
-              <Metric label="Debería haber" value={mxn(summary?.expectedClosingCents ?? 0)} />
+              <Metric
+                label="Gastos y retiros"
+                value={cashInCents > 0 ? `−${mxn(cashOutCents)} / +${mxn(cashInCents)}` : `−${mxn(cashOutCents)}`}
+              />
+              <Metric
+                label="Debería haber"
+                value={mxn(summary?.expectedClosingCents ?? 0)}
+                className="col-span-2 md:col-span-1"
+              />
             </div>
+          </Panel>
+
+          <Panel className="mt-5 p-5 md:mt-6 md:p-6">
+            <h2 className="text-lg font-semibold text-foreground md:text-base">Gastos, retiros y entradas</h2>
+            <p className="mt-1 text-sm text-muted">
+              Todo el efectivo que sale o entra al cajón sin ser una venta. Se descuenta o suma a lo que debería haber
+              al cerrar.
+            </p>
+            <form
+              onSubmit={(e) => void addMovement(e)}
+              className="mt-5 grid gap-3 md:grid-cols-[10rem_10rem_1fr_auto] md:items-end"
+            >
+              <Field label="Tipo">
+                <Select value={moveType} onChange={(e) => setMoveType(e.target.value as MovementType)}>
+                  <option value="expense">Gasto</option>
+                  <option value="withdrawal">Retiro</option>
+                  <option value="deposit">Entrada</option>
+                </Select>
+              </Field>
+              <Field label="Monto (pesos)">
+                <Input
+                  value={moveAmount}
+                  onChange={(e) => setMoveAmount(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="0.00"
+                />
+              </Field>
+              <Field label="Concepto">
+                <Input
+                  value={moveNote}
+                  onChange={(e) => setMoveNote(e.target.value)}
+                  placeholder={
+                    moveType === 'expense' ? 'Ej. gas, hielo' : moveType === 'withdrawal' ? 'Ej. depósito al banco' : 'Ej. cambio'
+                  }
+                  maxLength={120}
+                />
+              </Field>
+              <Button type="submit" className="h-12 w-full text-base md:h-10 md:w-auto md:text-sm" disabled={busy}>
+                Registrar
+              </Button>
+            </form>
+            <p className="mt-2 text-xs text-muted">{MOVEMENT_HINT[moveType]}</p>
+            {movements.length > 0 ? (
+              <ul className="mt-5 border-t border-border">
+                {movements.map((m) => (
+                  <li
+                    key={m.id}
+                    className="flex items-center justify-between gap-3 border-b border-border py-3 last:border-b-0"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">
+                        {MOVEMENT_LABEL[m.type]}
+                        {m.note ? <span className="font-normal text-muted"> · {m.note}</span> : null}
+                      </p>
+                      <p className="text-xs text-muted">{timeOnly(m.createdAt)}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className={`tabular font-semibold ${m.type === 'deposit' ? 'text-success' : 'text-danger'}`}>
+                        {m.type === 'deposit' ? '+' : '−'}
+                        {mxn(m.amountCents)}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="px-2"
+                        aria-label={`Borrar ${MOVEMENT_LABEL[m.type].toLowerCase()}`}
+                        onClick={() => void removeMovement(m)}
+                        disabled={busy}
+                      >
+                        ✕
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </Panel>
 
           {(summary?.openChecksCount ?? 0) > 0 ? (
@@ -195,8 +345,8 @@ export default function CashPage() {
           <Panel className="mt-5 p-5 md:mt-6 md:p-6">
             <h2 className="text-lg font-semibold text-foreground md:text-base">Cerrar el día</h2>
             <p className="mt-1 text-sm text-muted">
-              Cuenta el efectivo del cajón. La diferencia es lo contado menos lo que debería haber (fondo + efectivo −
-              retiros).
+              Cuenta el efectivo del cajón. La diferencia es lo contado menos lo que debería haber (fondo + ventas en
+              efectivo + entradas − gastos − retiros).
             </p>
             <form onSubmit={(e) => void closeDay(e)} className="mt-5 grid gap-3">
               <Field label="Efectivo contado (pesos)">
@@ -227,7 +377,7 @@ export default function CashPage() {
               {history.map((row) => (
                 <li key={row.id} className="border-t border-border px-4 py-3 first:border-t-0">
                   <p className="font-medium">
-                    {row.closedAt ? new Date(row.closedAt).toLocaleString('es-MX') : '—'}
+                    {row.closedAt ? dateTime(row.closedAt) : '—'}
                   </p>
                   <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
                     <dt className="text-muted">Fondo</dt>
@@ -259,7 +409,7 @@ export default function CashPage() {
               <tbody>
                 {history.map((row) => (
                   <tr key={row.id} className="border-t border-border">
-                    <td className="px-4 py-3">{row.closedAt ? new Date(row.closedAt).toLocaleString('es-MX') : '—'}</td>
+                    <td className="px-4 py-3">{row.closedAt ? dateTime(row.closedAt) : '—'}</td>
                     <td className="px-4 py-3 text-right tabular">{mxn(row.openingAmountCents)}</td>
                     <td className="px-4 py-3 text-right tabular">{mxn(row.expectedClosingCents ?? 0)}</td>
                     <td className="px-4 py-3 text-right tabular">{mxn(row.declaredClosingCents ?? 0)}</td>

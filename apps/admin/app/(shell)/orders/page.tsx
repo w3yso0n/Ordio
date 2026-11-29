@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { timeOnly } from '@/lib/format';
+import { useBranches, useVisiblePolling } from '@/lib/hooks';
 import { kitchenBanner, type KitchenTicketPayload } from '@ordio/shared';
-import { Button, EmptyState, Field, PageHeader, Panel, Select } from '@/components/ui';
+import { Button, EmptyState, Field, PageHeader, Panel, Select, LoadError } from '@/components/ui';
 
-type Branch = { id: string; name: string };
 type KitchenJob = {
   id: string;
   createdAt: string;
@@ -35,8 +36,8 @@ function bannerLabel(payload: KitchenTicketPayload) {
 }
 
 export default function OrdersPage() {
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [branchId, setBranchId] = useState('');
+  const { branches, branchId, setBranchId, error: branchesError } = useBranches();
+  const [loadError, setLoadError] = useState('');
   const [tickets, setTickets] = useState<KitchenJob[]>([]);
   const [openOrders, setOpenOrders] = useState<OpenOrder[]>([]);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
@@ -54,27 +55,11 @@ export default function OrdersPage() {
   }, []);
 
   useEffect(() => {
-    (async () => {
-      const list = await api('/admin/branches');
-      setBranches(list);
-      const preferred = list[0]?.id ?? '';
-      setBranchId(preferred);
-      if (preferred) await load(preferred);
-    })().catch(() => undefined);
-  }, [load]);
-
-  useEffect(() => {
-    if (!branchId) return;
-    const tick = () => {
-      if (document.visibilityState === 'visible') void load(branchId);
-    };
-    const timer = setInterval(tick, 4000);
-    document.addEventListener('visibilitychange', tick);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', tick);
-    };
+    // Carga en un callback (no dentro del efecto) para no encadenar renders.
+    if (branchId) Promise.resolve(branchId).then((id) => load(id)).catch((err: Error) => setLoadError(err.message));
   }, [branchId, load]);
+
+  useVisiblePolling(() => load(branchId), 4000, Boolean(branchId));
 
   async function markPrinted(id: string) {
     await api(`/admin/kitchen/${id}/printed`, { method: 'POST' });
@@ -108,6 +93,7 @@ export default function OrdersPage() {
           </Field>
         }
       />
+      {loadError || branchesError ? <LoadError message={loadError || branchesError} /> : null}
 
       <p className="mb-6 text-xs text-muted">
         {updatedAt ? `Actualizado ${updatedAt.toLocaleTimeString('es-MX')}` : 'Cargando…'} · se refresca solo
@@ -148,7 +134,7 @@ export default function OrdersPage() {
                   <p className="text-lg font-semibold">#{order.dailyNumber ?? '—'}</p>
                   <p className="text-sm text-muted">
                     {order.tableLabel ? `${order.tableLabel} · ` : ''}
-                    {new Date(order.createdAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}
+                    {timeOnly(order.createdAt)}
                   </p>
                 </div>
                 <ul className="mt-3 space-y-1.5 text-sm">
@@ -193,7 +179,7 @@ function KitchenCard({
         <div>
           <p className="text-2xl font-semibold tracking-tight">#{payload?.dailyNumber ?? '—'}</p>
           <p className="mt-1 text-xs text-muted">
-            {new Date(job.createdAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}
+            {timeOnly(job.createdAt)}
             {payload?.round ? ` · Ronda ${payload.round}` : ''}
             {payload?.tableLabel ? ` · ${payload.tableLabel}` : ''}
           </p>

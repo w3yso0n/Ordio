@@ -3,17 +3,32 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { getToken, goToLogin } from '@/lib/api';
+import { isCompanyWide, useMe, type Me } from '@/lib/hooks';
 
+/** `company`: solo dueño y admin (administran toda la empresa). El encargado no los ve. */
 const links = [
   { href: '/dashboard', label: 'Dashboard' },
   { href: '/cash', label: 'Caja' },
-  { href: '/branches', label: 'Sucursales' },
-  { href: '/products', label: 'Productos' },
-  { href: '/supplies', label: 'Suministros' },
-  { href: '/users', label: 'Usuarios' },
   { href: '/sales', label: 'Ventas' },
   { href: '/orders', label: 'Pedidos' },
+  { href: '/branches', label: 'Sucursales', company: true },
+  { href: '/products', label: 'Productos', company: true },
+  { href: '/supplies', label: 'Suministros', company: true },
+  { href: '/users', label: 'Usuarios', company: true },
 ];
+
+function visibleLinks(me: Me | null) {
+  // Mientras carga se muestran solo las comunes, para no enseñar de más al encargado.
+  return links.filter((link) => !link.company || isCompanyWide(me));
+}
+
+function roleText(me: Me | null) {
+  if (!me) return '';
+  if (me.role === 'owner') return 'Dueño';
+  if (me.role === 'admin') return 'Admin';
+  return 'Encargado de sucursal';
+}
 
 const tabLinks = [
   { href: '/dashboard', label: 'Hoy' },
@@ -25,16 +40,42 @@ function linkActive(pathname: string, href: string) {
   return pathname === href;
 }
 
+function signOut() {
+  goToLogin();
+}
+
+function SignOutButton({ me }: { me: Me | null }) {
+  return (
+    <div className="mt-auto border-t border-border pt-4">
+      {me ? (
+        <div className="mb-2 px-3">
+          <div className="truncate text-sm font-medium text-foreground">{me.displayName}</div>
+          <div className="text-xs text-muted">{roleText(me)}</div>
+        </div>
+      ) : null}
+      <button
+        type="button"
+        onClick={signOut}
+        className="w-full rounded-[10px] px-3 py-2.5 text-left text-sm font-medium text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+      >
+        Cerrar sesión
+      </button>
+    </div>
+  );
+}
+
 function NavLinks({
   pathname,
+  me,
   onNavigate,
 }: {
   pathname: string;
+  me: Me | null;
   onNavigate?: () => void;
 }) {
   return (
     <nav className="flex flex-col gap-1">
-      {links.map((link) => {
+      {visibleLinks(me).map((link) => {
         const active = linkActive(pathname, link.href);
         return (
           <Link
@@ -55,13 +96,21 @@ function NavLinks({
 
 export default function ShellLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const me = useMe();
   const [menuOpen, setMenuOpen] = useState(false);
   const current = links.find((link) => link.href === pathname)?.label ?? 'Administración';
   const moreActive = !tabLinks.some((link) => link.href === pathname);
 
   useEffect(() => {
+    if (!getToken()) goToLogin();
+  }, []);
+
+  // Cierra el menú móvil al cambiar de página (ajuste de estado durante el render, sin efecto).
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
     setMenuOpen(false);
-  }, [pathname]);
+  }
 
   useEffect(() => {
     document.body.style.overflow = menuOpen ? 'hidden' : '';
@@ -77,7 +126,8 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
           <div className="text-[11px] font-bold tracking-[0.18em] text-brand">ORDIO</div>
           <div className="mt-1 text-sm text-muted">Administración</div>
         </div>
-        <NavLinks pathname={pathname} />
+        <NavLinks pathname={pathname} me={me} />
+        <SignOutButton me={me} />
       </aside>
 
       <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 py-3 backdrop-blur md:hidden pt-[max(0.75rem,env(safe-area-inset-top))]">
@@ -122,7 +172,8 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
                 ✕
               </button>
             </div>
-            <NavLinks pathname={pathname} onNavigate={() => setMenuOpen(false)} />
+            <NavLinks pathname={pathname} me={me} onNavigate={() => setMenuOpen(false)} />
+            <SignOutButton me={me} />
           </div>
         </div>
       ) : null}

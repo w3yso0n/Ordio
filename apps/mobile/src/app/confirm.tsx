@@ -3,13 +3,14 @@ import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { formatMxn, type KitchenTicketPayload } from '@ordio/shared';
 import { pendingKitchenQty, type LocalOrderItem } from '../lib/order-engine';
-import { saleErrorMessage } from '../lib/network';
+import { isCashClosedError, saleErrorMessage } from '../lib/network';
 import { sendOrder } from '../lib/orders-api';
 import { printer, tryPrint } from '../print';
 import { setTicketItemQty, startNewTicket, useTicket } from '../lib/ticket-store';
 import { Button } from '../ui/button';
 import { KitchenTicketModal } from '../ui/kitchen-ticket-modal';
 import { Money } from '../ui/money';
+import { OpenDayModal } from '../ui/open-day-modal';
 import { Screen } from '../ui/screen';
 import { colors, radius, space, type } from '../theme';
 
@@ -17,6 +18,7 @@ export default function ConfirmScreen() {
   const ticket = useTicket();
   const [busy, setBusy] = useState(false);
   const [kitchenPreview, setKitchenPreview] = useState<KitchenTicketPayload | null>(null);
+  const [askOpenDay, setAskOpenDay] = useState(false);
   const count = ticket.items.reduce((sum, item) => sum + item.qty, 0);
   const pending = pendingKitchenQty(ticket);
   const title = ticket.dailyNumber != null ? `Cuenta #${ticket.dailyNumber}` : 'Pedido';
@@ -34,7 +36,8 @@ export default function ConfirmScreen() {
       }
       router.replace('/sale');
     } catch (err) {
-      Alert.alert('No se pudo enviar', saleErrorMessage(err));
+      if (isCashClosedError(err)) setAskOpenDay(true);
+      else Alert.alert('No se pudo enviar', saleErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -159,6 +162,14 @@ export default function ConfirmScreen() {
           );
         })}
       </ScrollView>
+      <OpenDayModal
+        visible={askOpenDay}
+        onClose={() => setAskOpenDay(false)}
+        onOpened={() => {
+          setAskOpenDay(false);
+          void handleSend();
+        }}
+      />
     </Screen>
   );
 }

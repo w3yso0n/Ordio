@@ -1,27 +1,47 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
-import { api } from '@/lib/api';
+import { FormEvent, useState, useSyncExternalStore } from 'react';
+import { api, saveSession } from '@/lib/api';
 import { Button, Field, Input } from '@/components/ui';
+
+function noopSubscribe() {
+  return () => {};
+}
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const expired = useSyncExternalStore(
+    noopSubscribe,
+    () => new URLSearchParams(window.location.search).has('expired'),
+    () => false,
+  );
+  const notice = expired ? 'Tu sesión venció. Vuelve a entrar.' : '';
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError('');
+    setBusy(true);
     try {
       const data = await api('/auth/admin/login', {
         method: 'POST',
         body: JSON.stringify({ email, password }),
       });
-      localStorage.setItem('ordio_token', data.accessToken);
-      localStorage.setItem('ordio_refresh', data.refreshToken);
+      saveSession(data);
       window.location.href = '/dashboard';
     } catch (err) {
-      setError((err as Error).message);
+      const message = (err as Error).message;
+      setError(
+        /invalid credentials/i.test(message)
+          ? 'Correo o contraseña incorrectos.'
+          : /inactive user/i.test(message)
+            ? 'Este usuario está desactivado. Pide a un administrador que lo active.'
+            : message,
+      );
+      setBusy(false);
     }
   }
 
@@ -33,6 +53,11 @@ export default function LoginPage() {
           <h1 className="mt-2 text-2xl font-semibold tracking-tight">Entrar al panel</h1>
           <p className="mt-1 text-sm text-muted">Administra catálogo, cajeros y ventas del día.</p>
         </div>
+        {notice ? (
+          <p role="status" className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">
+            {notice}
+          </p>
+        ) : null}
         <Field label="Correo">
           <Input
             type="email"
@@ -56,8 +81,8 @@ export default function LoginPage() {
             required
           />
         </Field>
-        <Button type="submit" className="w-full h-11">
-          Entrar
+        <Button type="submit" className="w-full h-11" disabled={busy}>
+          {busy ? 'Entrando…' : 'Entrar'}
         </Button>
       </form>
     </main>

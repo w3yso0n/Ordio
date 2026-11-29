@@ -440,7 +440,7 @@ export class OrdersService {
     const open = await manager.findOne(CashRegisterSession, {
       where: { status: 'open', branchId: auth.branchId },
     });
-    if (!open) throw new BadRequestException('Hoy no hay caja abierta. Ábrela desde el panel para enviar a cocina o cobrar.');
+    if (!open) throw new BadRequestException('Hoy no hay caja abierta. Abre el día para enviar a cocina o cobrar.');
     return open;
   }
 

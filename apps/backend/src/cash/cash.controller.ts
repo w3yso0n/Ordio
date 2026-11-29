@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
-import { cashMovementSchema } from '@ordio/shared';
+import { cashMovementSchema, openCashSchema } from '@ordio/shared';
 import { CashService } from './cash.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AuthUser } from '../auth/auth-user.decorator';
@@ -13,6 +13,13 @@ export class CashController {
   @Get('current')
   current(@AuthUser() auth: JwtPayload) {
     return this.cash.current(auth);
+  }
+
+  /** La caja (token de cajero) abre el día de su sucursal; requiere conexión. */
+  @Post('open')
+  open(@AuthUser() auth: JwtPayload, @Body() body: unknown) {
+    const dto = openCashSchema.parse(body);
+    return this.cash.openFromDevice(auth, dto.openingAmountCents);
   }
 
   @Post(':id/movements')

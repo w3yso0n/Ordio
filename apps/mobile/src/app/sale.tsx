@@ -18,6 +18,7 @@ import { confirmSignOut } from '../lib/session';
 import { flushSyncQueue, pendingCount } from '../lib/sync-queue';
 import { formatMxn } from '@ordio/shared';
 import { Screen } from '../ui/screen';
+import { OpenDayModal } from '../ui/open-day-modal';
 import { colors, radius, space, type } from '../theme';
 
 export default function SaleScreen() {
@@ -28,6 +29,8 @@ export default function SaleScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(false);
   const [queued, setQueued] = useState(0);
+  const [dayOpen, setDayOpen] = useState<boolean | null>(null);
+  const [askOpenDay, setAskOpenDay] = useState(false);
 
   function applyCatalog(catalog: { products: CatalogProduct[]; categories: CatalogCategory[] }, keepTab = true) {
     setProducts(catalog.products);
@@ -62,6 +65,7 @@ export default function SaleScreen() {
       await fetchCatalog();
       try {
         const session = await apiFetch('/cash/sessions/current');
+        setDayOpen(Boolean(session?.id));
         if (session?.id) {
           saveCachedSession({
             id: session.id,
@@ -240,6 +244,42 @@ export default function SaleScreen() {
             .join(' · ')}
         </Text>
       ) : null}
+
+      {!offline && dayOpen === false ? (
+        <Pressable
+          onPress={() => setAskOpenDay(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Abrir el día"
+          style={({ pressed }) => ({
+            marginHorizontal: space[16],
+            marginTop: space[4],
+            marginBottom: space[4],
+            paddingHorizontal: space[12],
+            paddingVertical: space[12],
+            borderRadius: radius.md,
+            borderWidth: 1,
+            borderColor: colors.brand,
+            backgroundColor: pressed ? colors.brandMuted : colors.surface,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: space[8],
+          })}
+        >
+          <Text style={{ flex: 1, fontSize: type.secondary, color: colors.textPrimary }}>
+            El día no está abierto. Ábrelo para enviar a cocina o cobrar.
+          </Text>
+          <Text style={{ fontSize: type.secondary, fontWeight: '800', color: colors.brand }}>Abrir día</Text>
+        </Pressable>
+      ) : null}
+      <OpenDayModal
+        visible={askOpenDay}
+        onClose={() => setAskOpenDay(false)}
+        onOpened={() => {
+          setAskOpenDay(false);
+          setDayOpen(true);
+        }}
+      />
 
       {products.length > 0 ? (
         <ScrollView

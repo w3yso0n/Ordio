@@ -2,7 +2,9 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import * as bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
 import { EntityManager, In, IsNull } from 'typeorm';
-import { Category, Product, Sale, SaleItem, Payment, User, Branch, Device, CashRegisterSession, Order, OrderItem, PrintJob, Supply, SupplyExpense } from '../entities';
+import { Category, Product, Sale, SaleItem, Payment, User, Branch, Device, CashRegisterSession, Order, OrderItem, PrintJob, Supply, SupplyExpense, Organization } from '../entities';
+import { DEFAULT_TIME_ZONE } from '@ordio/shared';
+import { assertBranch, loadAdminAccess } from '../auth/admin-access';
 import { getTenantManager } from '../tenant/tenant-context';
 import { EventsGateway } from '../events/events.gateway';
 import { JwtPayload } from '../auth/auth.types';
@@ -52,8 +54,10 @@ export class AdminService {
     return { products, categories, devices, sessions, orders };
   }
 
-  async branches() {
-    const list = await getTenantManager().find(Branch, { order: { name: 'ASC' } });
+  async branches(auth: JwtPayload) {
+    const access = await loadAdminAccess(auth);
+    const all = await getTenantManager().find(Branch, { order: { name: 'ASC' } });
+    const list = access.branchId ? all.filter((branch) => branch.id === access.branchId) : all;
     return Promise.all(
       list.map(async (branch) => ({
         ...branch,
@@ -149,92 +153,10 @@ export class AdminService {
   }
 
 
-  private async paymentTotals(manager: EntityManager, start: Date) {
-    const payments = await manager.query(
-      `SELECT p.method, COALESCE(SUM(p.amount_cents),0)::int AS total
-       FROM payments p
-       JOIN sales s ON s.id = p.sale_id
-       WHERE s.created_at >= $1 AND s.status = 'paid'
-       GROUP BY p.method`,
-      [start],
-    );
-    let cashCents = 0;
-    let transferCents = 0;
-    for (const row of payments) {
-      if (row.method === 'cash') cashCents += Number(row.total);
-      if (row.method === 'transfer' || row.method === 'card') transferCents += Number(row.total);
-    }
-    return { cashCents, transferCents };
-  }
-
-  async dashboard() {
-    const manager = getTenantManager();
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const monthStart = new Date(start.getFullYear(), start.getMonth(), 1);
-
-    const [sales, monthRow, todayPay, monthPay, suppliesRow, suppliesBreakdown] = await Promise.all([
-      manager
-        .createQueryBuilder(Sale, 's')
-        .where('s.createdAt >= :start', { start })
-        .andWhere('s.status = :status', { status: 'paid' })
-        .getMany(),
-      manager
-        .createQueryBuilder(Sale, 's')
-        .select('COUNT(s.id)', 'salesCount')
-        .addSelect('COALESCE(SUM(s.totalCents), 0)', 'totalCents')
-        .where('s.createdAt >= :start', { start: monthStart })
-        .andWhere('s.status = :status', { status: 'paid' })
-        .getRawOne<{ salesCount: string; totalCents: string }>(),
-      this.paymentTotals(manager, start),
-      this.paymentTotals(manager, monthStart),
-      manager.query(
-        `SELECT COALESCE(SUM(e.amount_cents),0)::int AS total
-         FROM supply_expenses e
-         JOIN supplies s ON s.id = e.supply_id
-         WHERE e.year = $1 AND e.month = $2 AND s.deleted_at IS NULL`,
-        [monthStart.getFullYear(), monthStart.getMonth() + 1],
-      ),
-      manager.query(
-        `SELECT s.id, s.name, e.amount_cents AS "amountCents"
-         FROM supply_expenses e
-         JOIN supplies s ON s.id = e.supply_id
-         WHERE e.year = $1 AND e.month = $2 AND s.deleted_at IS NULL AND e.amount_cents > 0
-         ORDER BY e.amount_cents DESC, s.name ASC`,
-        [monthStart.getFullYear(), monthStart.getMonth() + 1],
-      ),
-    ]);
-
-    const byHour = Array.from({ length: 24 }, (_, hour) => ({ hour, totalCents: 0, count: 0 }));
-    for (const sale of sales) {
-      const hour = new Date(sale.createdAt).getHours();
-      byHour[hour].totalCents += sale.totalCents;
-      byHour[hour].count += 1;
-    }
-    const monthTotalCents = Number(monthRow?.totalCents ?? 0);
-    const suppliesCents = Number(suppliesRow?.[0]?.total ?? 0);
-    return {
-      date: start.toISOString(),
-      salesCount: sales.length,
-      totalCents: sales.reduce((sum, s) => sum + s.totalCents, 0),
-      cashCents: todayPay.cashCents,
-      transferCents: todayPay.transferCents,
-      byHour,
-      month: {
-        start: monthStart.toISOString(),
-        salesCount: Number(monthRow?.salesCount ?? 0),
-        totalCents: monthTotalCents,
-        cashCents: monthPay.cashCents,
-        transferCents: monthPay.transferCents,
-        suppliesCents,
-        profitCents: monthTotalCents - suppliesCents,
-        supplies: (suppliesBreakdown ?? []).map((row: { id: string; name: string; amountCents: string | number }) => ({
-          id: row.id,
-          name: row.name,
-          amountCents: Number(row.amountCents),
-        })),
-      },
-    };
+  /** Zona horaria del negocio (por defecto Ciudad de México), no la del servidor. */
+  async timeZone(organizationId: string) {
+    const org = await getTenantManager().findOne(Organization, { where: { id: organizationId } });
+    return org?.timezone || DEFAULT_TIME_ZONE;
   }
 
   categories(branchId: string) {
@@ -331,7 +253,7 @@ export class AdminService {
     id: string | undefined,
     data: {
       displayName: string;
-      role: 'owner' | 'admin' | 'cashier';
+      role: 'owner' | 'admin' | 'manager' | 'cashier';
       email?: string | null;
       password?: string;
       pin?: string;
@@ -353,7 +275,13 @@ export class AdminService {
     }
 
     const nextRole = id && user.role === 'owner' ? 'owner' : data.role;
-    const isPlatform = nextRole === 'owner' || nextRole === 'admin';
+    const isPlatform = nextRole === 'owner' || nextRole === 'admin' || nextRole === 'manager';
+    const needsBranch = nextRole === 'manager' || nextRole === 'cashier';
+    if (needsBranch && !data.branchId) {
+      throw new BadRequestException(
+        nextRole === 'manager' ? 'Elige la sucursal que va a ver el encargado.' : 'Elige la sucursal del cajero.',
+      );
+    }
     const email = data.email?.trim().toLowerCase() || null;
 
     if (isPlatform) {
@@ -384,61 +312,15 @@ export class AdminService {
     user.displayName = data.displayName;
     user.role = nextRole;
     user.email = isPlatform ? email : null;
-    user.branchId = isPlatform ? null : (data.branchId ?? null);
+    user.branchId = needsBranch ? (data.branchId ?? null) : null;
     user.isActive = data.isActive ?? true;
     if (data.password) user.passwordHash = await bcrypt.hash(data.password, 10);
     if (data.pin && !isPlatform) user.pinHash = await bcrypt.hash(data.pin, 10);
     return this.publicUser(await manager.save(user));
   }
 
-  async sales() {
-    const manager = getTenantManager();
-    const sales = await manager.find(Sale, { order: { createdAt: 'DESC' }, take: 200 });
-    if (sales.length === 0) return [];
-
-    const saleIds = sales.map((sale) => sale.id);
-    const orderIds = sales.map((sale) => sale.orderId);
-    const [items, payments, orders] = await Promise.all([
-      manager.find(SaleItem, { where: { saleId: In(saleIds) }, order: { createdAt: 'ASC' } }),
-      manager.find(Payment, { where: { saleId: In(saleIds) } }),
-      manager.find(Order, { where: { id: In(orderIds) } }),
-    ]);
-
-    const itemsBySale = new Map<string, SaleItem[]>();
-    for (const item of items) {
-      const list = itemsBySale.get(item.saleId) ?? [];
-      list.push(item);
-      itemsBySale.set(item.saleId, list);
-    }
-    const paymentBySale = new Map(payments.map((payment) => [payment.saleId, payment]));
-    const orderById = new Map(orders.map((order) => [order.id, order]));
-
-    return sales.map((sale) => {
-      const order = orderById.get(sale.orderId);
-      const payment = paymentBySale.get(sale.id);
-      const saleItems = (itemsBySale.get(sale.id) ?? []).filter((item) => item.qty > 0);
-      return {
-        id: sale.id,
-        createdAt: sale.createdAt,
-        status: sale.status,
-        totalCents: sale.totalCents,
-        dailyNumber: order?.dailyNumber ?? null,
-        tableLabel: order?.tableLabel ?? null,
-        paymentMethod: payment?.method ?? null,
-        itemCount: saleItems.reduce((sum, item) => sum + item.qty, 0),
-        items: saleItems.map((item) => ({
-          id: item.id,
-          name: item.nameSnapshot,
-          qty: item.qty,
-          unitPriceCents: item.unitPriceCents,
-          lineTotalCents: item.lineTotalCents,
-          note: item.note,
-        })),
-      };
-    });
-  }
-
-  async kitchen(branchId: string) {
+  async kitchen(auth: JwtPayload, branchId: string) {
+    assertBranch(await loadAdminAccess(auth), branchId);
     const manager = getTenantManager();
     const tickets = await manager
       .createQueryBuilder(PrintJob, 'j')
@@ -491,10 +373,12 @@ export class AdminService {
     };
   }
 
-  async markKitchenPrinted(id: string) {
+  async markKitchenPrinted(auth: JwtPayload, id: string) {
     const manager = getTenantManager();
     const job = await manager.findOne(PrintJob, { where: { id, kind: 'kitchen' } });
     if (!job) throw new NotFoundException('Comanda no encontrada');
+    const order = job.orderId ? await manager.findOne(Order, { where: { id: job.orderId } }) : null;
+    if (order) assertBranch(await loadAdminAccess(auth), order.branchId);
     job.status = 'printed';
     return manager.save(job);
   }

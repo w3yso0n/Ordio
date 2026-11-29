@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { API } from '../lib/host';
 import { apiFetch, ensureAccessToken, hasStoredSession, saveSession } from '../lib/api';
@@ -13,12 +13,71 @@ import { saveCachedSession, saveDeviceContext } from '../lib/local-checks';
 import { isNetworkError } from '../lib/network';
 import { saveLocalPin, verifyLocalPin } from '../lib/pin-local';
 import { confirmSignOut } from '../lib/session';
+import { REQUIRE_CASHIER_PIN } from '../lib/config';
+import { enterWithoutPin } from '../lib/device-login';
 import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { Screen } from '../ui/screen';
 import { colors, radius, space, type } from '../theme';
 
 export default function PinScreen() {
+  return REQUIRE_CASHIER_PIN ? <PinLogin /> : <DirectEntry />;
+}
+
+/** Sin PIN: entra solo en cuanto abre la pantalla. Si falla, deja reintentar o cambiar de sucursal. */
+function DirectEntry() {
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    enterWithoutPin()
+      .then(() => {
+        if (alive) router.replace('/sale');
+      })
+      .catch((err: Error) => {
+        if (alive) setError(err.message || 'No se pudo entrar. Reintenta.');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [attempt]);
+
+  return (
+    <Screen>
+      <View style={{ flex: 1, justifyContent: 'center', gap: space[16] }}>
+        {error ? (
+          <>
+            <Text style={{ fontSize: type.title, fontWeight: '700', color: colors.textPrimary }}>No se pudo entrar</Text>
+            <Text style={{ fontSize: type.secondary, color: colors.textSecondary }}>{error}</Text>
+            <Button
+              label="Reintentar"
+              onPress={() => {
+                setError('');
+                setAttempt((n) => n + 1);
+              }}
+            />
+            <Button
+              label="Cambiar sucursal"
+              variant="ghost"
+              onPress={() =>
+                confirmSignOut('Vas a desvincular esta caja. Después escribe el código de sucursal otra vez.')
+              }
+            />
+          </>
+        ) : (
+          <View style={{ alignItems: 'center', gap: space[12] }}>
+            <ActivityIndicator color={colors.brand} />
+            <Text style={{ fontSize: type.secondary, color: colors.textSecondary }}>Entrando a la caja…</Text>
+          </View>
+        )}
+      </View>
+    </Screen>
+  );
+}
+
+/** Entrada con cajero y PIN. Se usa solo si `REQUIRE_CASHIER_PIN` está encendido. */
+function PinLogin() {
   const [people, setPeople] = useState<Array<{ id: string; displayName: string }>>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [pin, setPin] = useState('');

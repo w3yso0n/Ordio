@@ -1,17 +1,18 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { showBlocked } from '@/lib/blocked';
-import { Alert, Button, EmptyState, Field, Input, PageHeader, Panel, Select, TableScroll } from '@/components/ui';
+import { centsToInput, mxn, pesosToCents } from '@/lib/format';
+import { useBranches } from '@/lib/hooks';
+import { Alert, Button, EmptyState, Field, Input, PageHeader, Panel, Select, TableScroll, LoadError } from '@/components/ui';
 
-type Branch = { id: string; name: string };
 type Category = { id: string; name: string };
 type Product = { id: string; name: string; priceCents: number; categoryId: string; isPinned?: boolean };
 
 export default function ProductsPage() {
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [branchId, setBranchId] = useState('');
+  const { branches, branchId, setBranchId, error: branchesError } = useBranches();
+  const [loadError, setLoadError] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [name, setName] = useState('');
@@ -23,13 +24,7 @@ export default function ProductsPage() {
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
-  async function load(id: string) {
-    if (!id) {
-      setProducts([]);
-      setCategories([]);
-      setCategoryId('');
-      return;
-    }
+  const load = useCallback(async (id: string) => {
     const [p, c] = await Promise.all([
       api(`/admin/products?branchId=${id}`),
       api(`/admin/categories?branchId=${id}`),
@@ -37,24 +32,18 @@ export default function ProductsPage() {
     setProducts(p);
     setCategories(c);
     setCategoryId((current) => (c.some((cat: Category) => cat.id === current) ? current : c[0]?.id ?? ''));
-  }
-
-  useEffect(() => {
-    (async () => {
-      const [me, list] = await Promise.all([api('/auth/me'), api('/admin/branches')]);
-      setBranches(list);
-      const preferred = me.payload?.branchId ?? me.user?.branchId ?? list[0]?.id ?? '';
-      setBranchId(preferred);
-      if (preferred) await load(preferred);
-    })().catch(() => undefined);
   }, []);
 
-  async function onBranchChange(id: string) {
+  useEffect(() => {
+    // Carga en un callback (no dentro del efecto) para no encadenar renders.
+    if (branchId) Promise.resolve(branchId).then((id) => load(id)).catch((err: Error) => setLoadError(err.message));
+  }, [branchId, load]);
+
+  function onBranchChange(id: string) {
     setBranchId(id);
     setEditingProductId(null);
     setEditingCategoryId(null);
     setCategoryName('');
-    await load(id);
   }
 
   async function saveProduct(e: FormEvent) {
@@ -71,8 +60,13 @@ export default function ProductsPage() {
       );
       return;
     }
+    const priceCents = pesosToCents(price);
+    if (priceCents == null) {
+      showBlocked('Escribe un precio válido, por ejemplo 35 o 35.50.', setError);
+      return;
+    }
     try {
-      const body = { categoryId, name, priceCents: Math.round(Number(price) * 100), isPinned };
+      const body = { categoryId, name, priceCents, isPinned };
       if (editingProductId) {
         await api(`/admin/products/${editingProductId}?branchId=${branchId}`, {
           method: 'PUT',
@@ -152,6 +146,7 @@ export default function ProductsPage() {
         title="Productos"
         description="Elige sucursal, arma categorías y el catálogo. Marca Frecuente para que salga primero en la caja."
       />
+      {loadError || branchesError ? <LoadError message={loadError || branchesError} /> : null}
       <Field label="Sucursal">
         <Select value={branchId} onChange={(e) => onBranchChange(e.target.value)}>
           {branches.length === 0 ? <option value="">Sin sucursales — créalas en Sucursales</option> : null}
@@ -284,7 +279,7 @@ export default function ProductsPage() {
                 <tr key={p.id} className="border-t border-border">
                   <td className="px-4 py-3 font-medium">{p.name}</td>
                   <td className="px-4 py-3 text-muted">{categories.find((c) => c.id === p.categoryId)?.name ?? '—'}</td>
-                  <td className="px-4 py-3 text-right tabular">${(p.priceCents / 100).toFixed(2)}</td>
+                  <td className="px-4 py-3 text-right tabular">{mxn(p.priceCents)}</td>
                   <td className="px-4 py-3">
                     <Button
                       type="button"
@@ -319,7 +314,7 @@ export default function ProductsPage() {
                       onClick={() => {
                         setEditingProductId(p.id);
                         setName(p.name);
-                        setPrice((p.priceCents / 100).toFixed(2));
+                        setPrice(centsToInput(p.priceCents));
                         setCategoryId(p.categoryId);
                         setIsPinned(Boolean(p.isPinned));
                       }}

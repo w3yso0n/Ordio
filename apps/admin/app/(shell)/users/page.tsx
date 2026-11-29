@@ -3,9 +3,9 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { showBlocked } from '@/lib/blocked';
-import { Alert, Button, EmptyState, Field, Input, PageHeader, Panel, Select } from '@/components/ui';
+import { Alert, Button, EmptyState, Field, Input, PageHeader, Panel, Select, LoadError } from '@/components/ui';
 
-type UserRole = 'owner' | 'admin' | 'cashier';
+type UserRole = 'owner' | 'admin' | 'manager' | 'cashier';
 type UserRow = {
   id: string;
   displayName: string;
@@ -20,7 +20,8 @@ type Branch = { id: string; name: string };
 
 function roleLabel(role: UserRole) {
   if (role === 'owner') return 'Dueño';
-  if (role === 'admin') return 'Admin';
+  if (role === 'admin') return 'Admin · toda la empresa';
+  if (role === 'manager') return 'Encargado';
   return 'Cajero';
 }
 
@@ -35,11 +36,14 @@ function initials(name: string) {
 
 export default function UsersPage() {
   const [users, setUsers] = useState<UserRow[]>([]);
+  const [loadError, setLoadError] = useState('');
   const [branches, setBranches] = useState<Branch[]>([]);
   const [platformEditingId, setPlatformEditingId] = useState<string | null>(null);
   const [platformName, setPlatformName] = useState('');
   const [platformEmail, setPlatformEmail] = useState('');
   const [platformPassword, setPlatformPassword] = useState('');
+  const [platformRole, setPlatformRole] = useState<'admin' | 'manager'>('admin');
+  const [platformBranchId, setPlatformBranchId] = useState('');
   const [cashierEditingId, setCashierEditingId] = useState<string | null>(null);
   const [cashierName, setCashierName] = useState('');
   const [pin, setPin] = useState('1234');
@@ -47,7 +51,8 @@ export default function UsersPage() {
   const [platformError, setPlatformError] = useState('');
   const [cashierError, setCashierError] = useState('');
   const editingOwner = users.find((u) => u.id === platformEditingId)?.role === 'owner';
-  const platformUsers = users.filter((u) => u.role === 'owner' || u.role === 'admin');
+  const platformUsers = users.filter((u) => u.role === 'owner' || u.role === 'admin' || u.role === 'manager');
+  const branchName = (id: string | null) => branches.find((b) => b.id === id)?.name ?? '';
   const cashiers = users.filter((u) => u.role === 'cashier');
 
   async function load() {
@@ -58,7 +63,7 @@ export default function UsersPage() {
   }
 
   useEffect(() => {
-    load().catch(() => undefined);
+    load().catch((err: Error) => setLoadError(err.message));
   }, []);
 
   function resetPlatform() {
@@ -66,6 +71,8 @@ export default function UsersPage() {
     setPlatformName('');
     setPlatformEmail('');
     setPlatformPassword('');
+    setPlatformRole('admin');
+    setPlatformBranchId('');
     setPlatformError('');
   }
 
@@ -82,6 +89,8 @@ export default function UsersPage() {
     setPlatformName(u.displayName);
     setPlatformEmail(u.email ?? '');
     setPlatformPassword('');
+    setPlatformRole(u.role === 'manager' ? 'manager' : 'admin');
+    setPlatformBranchId(u.branchId ?? '');
     setPlatformError('');
   }
 
@@ -99,9 +108,14 @@ export default function UsersPage() {
     try {
       const body: Record<string, unknown> = {
         displayName: platformName,
-        role: editingOwner ? 'owner' : 'admin',
+        role: editingOwner ? 'owner' : platformRole,
         email: platformEmail.trim().toLowerCase(),
+        branchId: !editingOwner && platformRole === 'manager' ? platformBranchId || null : null,
       };
+      if (body.role === 'manager' && !body.branchId) {
+        setPlatformError('Elige la sucursal que va a ver el encargado.');
+        return;
+      }
       if (platformPassword) body.password = platformPassword;
       if (platformEditingId) {
         await api(`/admin/users/${platformEditingId}`, { method: 'PUT', body: JSON.stringify(body) });
@@ -168,16 +182,19 @@ export default function UsersPage() {
         title="Usuarios"
         description="El panel web usa correo y contraseña. La caja usa nombre y PIN."
       />
+      {loadError ? <LoadError message={loadError} /> : null}
 
       <section>
         <h2 className="text-lg font-semibold tracking-tight">Panel web</h2>
         <p className="mt-1 mb-4 text-sm text-muted">
-          Quienes entran a esta plataforma. El dueño no se puede borrar ni cambiar de rol.
+          Quienes entran a esta plataforma. Un <strong>admin</strong> ve y administra toda la empresa. Un{' '}
+          <strong>encargado</strong> solo ve el día, la caja, las ventas y los pedidos de su sucursal. El dueño no se
+          puede borrar ni cambiar de rol.
         </p>
         <form
           onSubmit={savePlatform}
           autoComplete="off"
-          className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_10rem_auto]"
+          className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_10rem_11rem_11rem_auto]"
         >
           <Field label="Nombre">
             <Input
@@ -209,6 +226,31 @@ export default function UsersPage() {
               required={!platformEditingId}
             />
           </Field>
+          <Field label="Acceso">
+            <Select
+              value={editingOwner ? 'owner' : platformRole}
+              onChange={(e) => setPlatformRole(e.target.value as 'admin' | 'manager')}
+              disabled={editingOwner}
+            >
+              {editingOwner ? <option value="owner">Dueño</option> : null}
+              <option value="admin">Admin (toda la empresa)</option>
+              <option value="manager">Encargado de sucursal</option>
+            </Select>
+          </Field>
+          <Field label="Sucursal">
+            <Select
+              value={platformRole === 'manager' && !editingOwner ? platformBranchId : ''}
+              onChange={(e) => setPlatformBranchId(e.target.value)}
+              disabled={editingOwner || platformRole !== 'manager'}
+            >
+              <option value="">{platformRole === 'manager' && !editingOwner ? 'Elige sucursal' : 'Todas'}</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
           <div className="flex items-end gap-2">
             <Button type="submit" className="flex-1 sm:flex-none">
               {platformEditingId ? 'Guardar' : 'Crear'}
@@ -239,6 +281,7 @@ export default function UsersPage() {
                       <div className="font-medium truncate">{u.displayName}</div>
                       <div className="text-xs text-muted truncate">
                         {roleLabel(u.role)}
+                        {u.role === 'manager' && u.branchId ? ` · ${branchName(u.branchId)}` : ''}
                         {u.email ? ` · ${u.email}` : ''}
                       </div>
                     </div>
@@ -283,8 +326,8 @@ export default function UsersPage() {
             />
           </Field>
           <Field label="Sucursal">
-            <Select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
-              <option value="">Sin sucursal</option>
+            <Select value={branchId} onChange={(e) => setBranchId(e.target.value)} required>
+              <option value="">Elige sucursal</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -322,7 +365,7 @@ export default function UsersPage() {
                       <div className="font-medium truncate">{u.displayName}</div>
                       <div className="text-xs text-muted">
                         {roleLabel(u.role)}
-                        {u.branchId ? ` · ${branches.find((b) => b.id === u.branchId)?.name ?? ''}` : ''}
+                        {u.branchId ? ` · ${branchName(u.branchId)}` : ' · sin sucursal'}
                       </div>
                     </div>
                   </div>

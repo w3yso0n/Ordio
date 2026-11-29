@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { showBlocked } from '@/lib/blocked';
-import { Alert, Button, EmptyState, Field, Input, PageHeader, Panel, TableScroll } from '@/components/ui';
+import { Alert, Button, EmptyState, Field, Input, PageHeader, Panel, TableScroll, LoadError } from '@/components/ui';
 
 type Branch = {
   id: string;
@@ -15,6 +15,7 @@ type Branch = {
 
 export default function BranchesPage() {
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [loadError, setLoadError] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [activationCode, setActivationCode] = useState('');
@@ -26,7 +27,7 @@ export default function BranchesPage() {
   }
 
   useEffect(() => {
-    load().catch(() => undefined);
+    load().catch((err: Error) => setLoadError(err.message));
   }, []);
 
   function reset() {
@@ -94,6 +95,7 @@ export default function BranchesPage() {
         title="Sucursales"
         description="Crea sucursales y su código de pairing para las cajas. Si dejas el código vacío, se genera uno."
       />
+      {loadError ? <LoadError message={loadError} /> : null}
       <form onSubmit={save} className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_10rem_1fr_auto]">
         <Field label="Nombre">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Sucursal Centro" required />

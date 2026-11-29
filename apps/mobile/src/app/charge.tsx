@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { formatMxn, type ReceiptPayload } from '@ordio/shared';
-import { saleErrorMessage } from '../lib/network';
+import { isCashClosedError, saleErrorMessage } from '../lib/network';
 import { payOrder } from '../lib/orders-api';
 import { printer, tryPrint } from '../print';
 import { clearTicket, useTicket } from '../lib/ticket-store';
 import { Button } from '../ui/button';
 import { Money } from '../ui/money';
+import { OpenDayModal } from '../ui/open-day-modal';
 import { ReceiptTicketModal } from '../ui/receipt-ticket-modal';
 import { Screen } from '../ui/screen';
 import { colors, space, type } from '../theme';
@@ -16,6 +17,7 @@ export default function ChargeScreen() {
   const order = useTicket();
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptPayload | null>(null);
+  const [pendingMethod, setPendingMethod] = useState<'cash' | 'transfer' | null>(null);
   const label = order.dailyNumber != null ? `Cuenta #${order.dailyNumber}` : 'Cobrar';
 
   async function pay(method: 'cash' | 'transfer') {
@@ -28,7 +30,8 @@ export default function ChargeScreen() {
       clearTicket();
       setReceipt(result.receipt);
     } catch (err) {
-      Alert.alert('No se pudo cobrar', saleErrorMessage(err));
+      if (isCashClosedError(err)) setPendingMethod(method);
+      else Alert.alert('No se pudo cobrar', saleErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -64,6 +67,15 @@ export default function ChargeScreen() {
           <Button label="Transferencia" variant="secondary" onPress={() => void pay('transfer')} disabled={busy} />
         </View>
       </View>
+      <OpenDayModal
+        visible={pendingMethod != null}
+        onClose={() => setPendingMethod(null)}
+        onOpened={() => {
+          const method = pendingMethod;
+          setPendingMethod(null);
+          if (method) void pay(method);
+        }}
+      />
     </Screen>
   );
 }

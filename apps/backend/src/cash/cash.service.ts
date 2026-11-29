@@ -9,6 +9,7 @@ import { CashMovement, CashRegisterSession, Order, Payment, Sale } from '../enti
 import { getTenantManager } from '../tenant/tenant-context';
 import { JwtPayload } from '../auth/auth.types';
 import { EventsGateway } from '../events/events.gateway';
+import { assertBranch, loadAdminAccess } from '../auth/admin-access';
 
 @Injectable()
 export class CashService {
@@ -23,19 +24,34 @@ export class CashService {
     return this.openByBranch(branchId);
   }
 
-  async summaryForBranch(branchId: string) {
+  /** Panel: el encargado solo toca su sucursal. Caja: solo la sucursal del dispositivo. */
+  private async checkBranch(auth: JwtPayload, branchId: string) {
+    if (auth.typ === 'admin') {
+      assertBranch(await loadAdminAccess(auth), branchId);
+      return;
+    }
+    if (auth.branchId !== branchId) throw new ForbiddenException('Esta caja es de otra sucursal.');
+  }
+
+  async summaryForBranch(auth: JwtPayload, branchId: string) {
+    await this.checkBranch(auth, branchId);
     const session = await this.openByBranch(branchId);
     if (!session) {
       const history = await this.history(branchId);
-      return { session: null, summary: null, history };
+      return { session: null, summary: null, history, movements: [] };
     }
     const summary = await this.sessionSummary(session);
     const history = await this.history(branchId);
-    return { session, summary, history };
+    const movements = await getTenantManager().find(CashMovement, {
+      where: { sessionId: session.id },
+      order: { createdAt: 'DESC' },
+    });
+    return { session, summary, history, movements };
   }
 
   async openForBranch(auth: JwtPayload, branchId: string, openingAmountCents: number) {
     if (!auth.userId) throw new ForbiddenException('Admin token required');
+    await this.checkBranch(auth, branchId);
     const existing = await this.openByBranch(branchId);
     if (existing) throw new ConflictException('Esta sucursal ya tiene el día abierto');
     const manager = getTenantManager();
@@ -54,12 +70,22 @@ export class CashService {
     return session;
   }
 
+  async openFromDevice(auth: JwtPayload, openingAmountCents: number) {
+    if (auth.typ !== 'cashier' || !auth.branchId || !auth.userId) {
+      throw new ForbiddenException('Entra con tu PIN para abrir el día');
+    }
+    const existing = await this.openByBranch(auth.branchId);
+    if (existing) return existing;
+    return this.openForBranch(auth, auth.branchId, openingAmountCents);
+  }
+
   async addMovement(
     id: string,
     auth: JwtPayload,
     body: { type: 'deposit' | 'withdrawal' | 'expense'; amountCents: number; note?: string | null },
   ) {
     const session = await this.requireOpen(id);
+    await this.checkBranch(auth, session.branchId);
     const manager = getTenantManager();
     const movement = await manager.save(
       manager.create(CashMovement, {
@@ -74,8 +100,21 @@ export class CashService {
     return movement;
   }
 
+  /** Borra un movimiento capturado por error. Solo mientras el día sigue abierto. */
+  async deleteMovement(auth: JwtPayload, id: string) {
+    const manager = getTenantManager();
+    const movement = await manager.findOne(CashMovement, { where: { id } });
+    if (!movement) throw new NotFoundException('Movimiento no encontrado');
+    const session = await this.requireOpen(movement.sessionId);
+    await this.checkBranch(auth, session.branchId);
+    await manager.delete(CashMovement, { id });
+    this.events.emitCashChanged(session.branchId);
+    return { ok: true };
+  }
+
   async closeForBranch(id: string, auth: JwtPayload, declaredClosingCents: number) {
     const session = await this.requireOpen(id);
+    await this.checkBranch(auth, session.branchId);
     const manager = getTenantManager();
     const open = await manager.find(Order, {
       where: { branchId: session.branchId, status: 'open' },
@@ -115,7 +154,7 @@ export class CashService {
     const manager = getTenantManager();
     const session = await manager.findOne(CashRegisterSession, { where: { id } });
     if (!session) throw new NotFoundException('Session not found');
-    if (session.status !== 'open') throw new BadRequestException('Session is not open');
+    if (session.status !== 'open') throw new BadRequestException('Ese día ya está cerrado.');
     return session;
   }
 

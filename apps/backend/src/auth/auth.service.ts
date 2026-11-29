@@ -1,4 +1,5 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { IsNull } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
@@ -97,6 +98,43 @@ export class AuthService {
     };
   }
 
+  /**
+   * Entrada sin PIN: con el dispositivo ya vinculado a la sucursal, la caja entra como el primer
+   * cajero activo de esa sucursal. El PIN sigue existiendo (`pinLogin`) por si se vuelve a activar.
+   */
+  async deviceSession(devicePayload: JwtPayload) {
+    if (devicePayload.typ !== 'device' && devicePayload.typ !== 'cashier') {
+      throw new UnauthorizedException('Device token required');
+    }
+    if (!devicePayload.branchId) throw new UnauthorizedException('Device token required');
+    const manager = getTenantManager();
+    const user = await manager.findOne(User, {
+      where: { branchId: devicePayload.branchId, role: 'cashier', isActive: true, deletedAt: IsNull() },
+      order: { createdAt: 'ASC' },
+    });
+    if (!user) {
+      throw new BadRequestException('Esta sucursal no tiene cajeros. Crea uno en el panel, en Usuarios.');
+    }
+    if (devicePayload.deviceId) {
+      await manager.update(Device, { id: devicePayload.deviceId }, { lastSeenAt: new Date() });
+    }
+    return {
+      user: { id: user.id, displayName: user.displayName, role: user.role },
+      ...this.tokens(
+        {
+          sub: user.id,
+          typ: 'cashier',
+          organizationId: user.organizationId,
+          branchId: devicePayload.branchId,
+          deviceId: devicePayload.deviceId,
+          userId: user.id,
+          role: user.role,
+        },
+        process.env.JWT_REFRESH_EXPIRES ?? '7d',
+      ),
+    };
+  }
+
   async pinLogin(devicePayload: JwtPayload, userId: string, pin: string) {
     if (devicePayload.typ !== 'device' && devicePayload.typ !== 'cashier') {
       throw new UnauthorizedException('Device token required');
@@ -139,25 +177,40 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string) {
+    let rest: JwtPayload;
     try {
       const payload = this.jwt.verify<JwtPayload & { refresh?: boolean; iat?: number; exp?: number }>(
         refreshToken,
       );
-      const { refresh: _r, iat: _i, exp: _e, ...rest } = payload;
-      const expires =
-        rest.typ === 'admin'
-          ? (process.env.JWT_ADMIN_REFRESH_EXPIRES ?? '30d')
-          : (process.env.JWT_REFRESH_EXPIRES ?? '7d');
-      return this.tokens(rest, expires);
+      if (!payload.refresh) throw new Error('not a refresh token');
+      const { refresh: _r, iat: _i, exp: _e, ...claims } = payload;
+      rest = claims;
     } catch {
       throw new UnauthorizedException('Invalid refresh token');
     }
+    if (rest.typ === 'admin') {
+      // Se relee el usuario: una baja o un cambio de rol aplica en la siguiente renovación.
+      const manager = getTenantManager();
+      await manager.query(`SELECT set_config('app.current_org_id', $1, true)`, [rest.organizationId]);
+      const user = rest.userId ? await manager.findOneBy(User, { id: rest.userId }) : null;
+      if (!user || !user.isActive || user.deletedAt || user.role === 'cashier') {
+        throw new UnauthorizedException('Invalid refresh token');
+      }
+      rest = { ...rest, role: user.role };
+    }
+    const expires =
+      rest.typ === 'admin'
+        ? (process.env.JWT_ADMIN_REFRESH_EXPIRES ?? '30d')
+        : (process.env.JWT_REFRESH_EXPIRES ?? '7d');
+    return this.tokens(rest, expires);
   }
 
   async me(payload: JwtPayload) {
     const manager = getTenantManager();
     if (payload.userId) {
-      const user = await manager.findOneBy(User, { id: payload.userId });
+      const found = await manager.findOneBy(User, { id: payload.userId });
+      if (!found) return { payload, user: null };
+      const { passwordHash: _p, pinHash: _h, ...user } = found;
       return { payload, user };
     }
     return { payload };

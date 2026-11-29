@@ -110,3 +110,22 @@ export function Metric({
 export function TableScroll({ children }: { children: ReactNode }) {
   return <div className="overflow-x-auto">{children}</div>;
 }
+
+/** Error al cargar datos de la página, con opción de reintentar. */
+export function LoadError({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="mb-4 flex flex-col gap-3 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger md:flex-row md:items-center md:justify-between"
+    >
+      <span>No se pudo cargar la información. {message}</span>
+      <button
+        type="button"
+        onClick={onRetry ?? (() => window.location.reload())}
+        className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-[10px] border border-danger/40 px-4 font-semibold hover:bg-danger/10"
+      >
+        Reintentar
+      </button>
+    </div>
+  );
+}

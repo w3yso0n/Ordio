@@ -96,7 +96,7 @@ export async function flushSyncQueue(): Promise<number> {
 
     if (body && (op.operation === 'upsert_order' || op.operation === 'pay_order')) {
       if (!session?.id) {
-        queueFail(row.id, 'Abre la caja desde el panel para subir estas ventas.');
+        queueFail(row.id, 'Abre el día en la caja para subir estas ventas.');
         continue;
       }
       body.cashRegisterSessionId = session.id;

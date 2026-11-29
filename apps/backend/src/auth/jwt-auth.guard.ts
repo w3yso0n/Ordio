@@ -13,12 +13,15 @@ export class JwtAuthGuard implements CanActivate {
     if (!header?.startsWith('Bearer ')) {
       throw new UnauthorizedException('Missing token');
     }
+    let payload: JwtPayload & { refresh?: boolean };
     try {
-      const payload = this.jwt.verify<JwtPayload>(header.slice(7));
-      req.auth = payload;
-      return true;
+      payload = this.jwt.verify<JwtPayload & { refresh?: boolean }>(header.slice(7));
     } catch {
       throw new UnauthorizedException('Invalid token');
     }
+    // Un refresh token solo sirve en /auth/refresh, nunca como token de acceso.
+    if (payload.refresh) throw new UnauthorizedException('Invalid token');
+    req.auth = payload;
+    return true;
   }
 }

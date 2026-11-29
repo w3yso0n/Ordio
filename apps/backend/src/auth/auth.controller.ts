@@ -26,6 +26,13 @@ export class AuthController {
     return this.auth.pairDevice(dto.activationCode, dto.name, dto.platform);
   }
 
+  /** La caja entra sin PIN con su token de dispositivo. */
+  @Post('device/session')
+  @UseGuards(JwtAuthGuard)
+  deviceSession(@AuthUser() user: JwtPayload) {
+    return this.auth.deviceSession(user);
+  }
+
   @Post('pin')
   @UseGuards(JwtAuthGuard)
   pin(@AuthUser() user: JwtPayload, @Body() body: unknown) {

@@ -80,7 +80,7 @@ async function currentSession(): Promise<CachedSession> {
       return cached;
     }
     throw Object.assign(
-      new Error('Hoy no hay caja abierta. Ábrela desde el panel para enviar a cocina o cobrar.'),
+      new Error('Hoy no hay caja abierta. Abre el día para enviar a cocina o cobrar.'),
       { status: 400 },
     );
   } catch (err) {
@@ -92,6 +92,22 @@ async function currentSession(): Promise<CachedSession> {
     throw new Error('Conéctate una vez para guardar esta caja. Después puedes vender sin internet.');
   }
   return local;
+}
+
+/** Abre el día de la sucursal desde la caja. Solo con conexión. */
+export async function openCashDay(openingAmountCents: number): Promise<CachedSession> {
+  const session = await apiFetch('/cash/sessions/open', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': randomUUID() },
+    body: JSON.stringify({ openingAmountCents }),
+  });
+  const cached = {
+    id: session.id,
+    branchId: session.branchId,
+    openedByUserId: session.openedByUserId,
+  };
+  saveCachedSession(cached);
+  return cached;
 }
 
 function upsertBody(order: LocalOrder, session: CachedSession) {
