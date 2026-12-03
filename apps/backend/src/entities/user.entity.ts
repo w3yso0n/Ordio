@@ -27,6 +27,10 @@ export class User extends TenantEntity {
   @Column({ name: 'is_active', default: true })
   isActive: boolean;
 
+  /** Administra toda la plataforma (Sistema). Solo se activa desde la base, nunca desde el panel. */
+  @Column({ name: 'is_platform_admin', default: false })
+  isPlatformAdmin: boolean;
+
   @Column({ name: 'deleted_at', type: 'timestamptz', nullable: true })
   deletedAt: Date | null;
 }

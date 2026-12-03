@@ -14,7 +14,7 @@ export type Me = {
   organization: Organization | null;
   /** Sucursales del negocio: con una sola se esconden los selectores de sucursal. */
   branchCount: number;
-  /** Puede dar de alta negocios nuevos (PLATFORM_ADMIN_EMAILS en el servidor). */
+  /** Puede dar de alta negocios nuevos (permiso is_platform_admin del usuario). */
   isPlatformAdmin: boolean;
   /** Sistema: estás dentro de otra empresa (quién eres en realidad). */
   actingAs: { displayName: string; email: string } | null;

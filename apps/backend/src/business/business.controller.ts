@@ -33,7 +33,7 @@ export class SettingsController {
   }
 }
 
-/** Plataforma: alta y lista de negocios. Solo correos en PLATFORM_ADMIN_EMAILS. */
+/** Plataforma: alta y lista de negocios. Solo usuarios con is_platform_admin. */
 @Controller('platform/businesses')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('owner', 'admin')

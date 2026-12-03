@@ -12,11 +12,3 @@ export function cashierRefreshExpires() {
 export function adminRefreshExpires() {
   return process.env.JWT_ADMIN_REFRESH_EXPIRES ?? SESSION_DAYS;
 }
-
-/** Correos de quienes administran la plataforma (dan de alta negocios). Separados por coma. */
-export function platformAdminEmails(): string[] {
-  return (process.env.PLATFORM_ADMIN_EMAILS ?? '')
-    .split(',')
-    .map((email) => email.trim().toLowerCase())
-    .filter(Boolean);
-}

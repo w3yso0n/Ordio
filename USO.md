@@ -75,7 +75,7 @@ Abre `http://localhost:3002` → redirige a `/login`.
 2. **Hoy** — Ventas del día, total, efectivo vs transferencia, desglose por hora.
 3. **Caja** — Fondo inicial (se puede corregir), lo esperado y el efectivo contado; cierre del día.
 4. **Ajustes** — Código para la caja, nombre y giro del negocio, **modo sencillo** y cambio de contraseña.
-5. **Negocios** — Solo para los correos de `PLATFORM_ADMIN_EMAILS`: lista de negocios y alta de uno nuevo (sucursal, caja y categorías de ejemplo según el giro).
+5. **Sistema** — Solo para usuarios con el permiso de admin de plataforma: todas las empresas, cambiar entre ellas y alta de una nueva (sucursal, caja y categorías de ejemplo según el giro).
 
 **Modo sencillo** (por defecto en negocios nuevos): el menú solo muestra Hoy, Caja, Ventas, Productos y Ajustes. Apagado, aparece todo lo de abajo. Con una sola sucursal se esconden los selectores de sucursal.
 
@@ -170,7 +170,6 @@ Crea el negocio, su caja, categorías y productos, e imprime la contraseña y el
 
 1. Correr las migraciones `1700000000008-EasyStart` (día automático, login por nombre, modo sencillo, plataforma) y `1700000000009-ProductOptions` (opciones de producto). Los negocios existentes quedan con el panel completo.
 2. Variables del backend:
-   - `PLATFORM_ADMIN_EMAILS=tu@correo` — quién ve **Negocios** y puede dar de alta empresas (separados por coma).
    - `JWT_REFRESH_EXPIRES=60d` y `JWT_ADMIN_REFRESH_EXPIRES=60d` — sesión de 60 días. Si no existen, el código ya usa 60d; si existen con otro valor (p. ej. 30d), ese valor manda.
 
 ## Impresora
@@ -191,3 +190,15 @@ Con `INDIO` vendes en el tenant A. Con `ORDIO-B` emparejas otro teléfono al ten
 - Los movimientos de caja (depósito, retiro, gasto) existen en la API; la app móvil solo abre y cierra.
 - No se puede borrar una sucursal si todavía tiene categorías/productos activos, dispositivos emparejados o historial de caja/ventas.
 - EAS no interviene en `expo start`.
+
+
+## Admin de plataforma (Sistema)
+
+No se configura con variables de entorno: es un permiso del usuario en la base (`users.is_platform_admin`). Ninguna pantalla de una empresa puede activarlo. Para darlo o quitarlo a alguien (después de correr las migraciones):
+
+```sql
+UPDATE users SET is_platform_admin = true  WHERE lower(email) = lower('correo@ejemplo.com') AND deleted_at IS NULL;
+UPDATE users SET is_platform_admin = false WHERE lower(email) = lower('correo@ejemplo.com');
+```
+
+La persona debe cerrar sesión y volver a entrar (o recargar) para ver **Sistema**.

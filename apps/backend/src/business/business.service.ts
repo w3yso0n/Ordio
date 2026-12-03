@@ -38,7 +38,7 @@ function slugify(value: string) {
 
 @Injectable()
 export class BusinessService {
-  /** Solo quien opera la plataforma (correo en PLATFORM_ADMIN_EMAILS) ve y administra todos los negocios. */
+  /** Solo quien opera la plataforma (usuario con is_platform_admin) ve y administra todos los negocios. */
   async assertPlatformAdmin(auth: JwtPayload) {
     if (auth.typ !== 'admin' || !auth.userId) throw new UnauthorizedException('Admin token required');
     const admin = await resolvePlatformAdmin(auth);
