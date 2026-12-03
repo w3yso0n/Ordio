@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import { showBlocked } from '@/lib/blocked';
 import { centsToInput, mxn, pesosToCents } from '@/lib/format';
 import { useBranches } from '@/lib/hooks';
-import { Alert, Button, EmptyState, Field, Input, PageHeader, Panel, Select, TableScroll, LoadError } from '@/components/ui';
+import { Alert, Button, EmptyState, Field, Input, PageHeader, Panel, Select, LoadError } from '@/components/ui';
 import { askConfirm } from '@/components/confirm-dialog';
 
 type Category = { id: string; name: string };
@@ -65,6 +65,43 @@ export default function ProductsPage() {
     setEditingProductId(null);
     setEditingCategoryId(null);
     setCategoryName('');
+  }
+
+  function startEdit(p: Product) {
+    setEditingProductId(p.id);
+    setName(p.name);
+    setPrice(centsToInput(p.priceCents));
+    setCategoryId(p.categoryId);
+    setIsPinned(Boolean(p.isPinned));
+    setOptionsText((p.options ?? []).join(', '));
+    setFreeCategoryId(p.freeRule?.categoryId ?? '');
+    setFreeEvery(String(p.freeRule?.every ?? 5));
+    setError('');
+    // En el celular el formulario queda arriba: se lleva la vista ahí para que se note.
+    document.getElementById('product-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function cancelEdit() {
+    setEditingProductId(null);
+    setName('');
+    setPrice('35');
+    setIsPinned(false);
+    setOptionsText('');
+    setFreeCategoryId('');
+    setFreeEvery('5');
+  }
+
+  async function togglePin(p: Product) {
+    setError('');
+    try {
+      await api(`/admin/products/${p.id}?branchId=${branchId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ categoryId: p.categoryId, name: p.name, priceCents: p.priceCents, isPinned: !p.isPinned }),
+      });
+      await load(branchId);
+    } catch (err) {
+      showBlocked((err as Error).message, setError);
+    }
   }
 
   async function saveProduct(e: FormEvent) {
@@ -243,7 +280,18 @@ export default function ProductsPage() {
       </Panel>
 
       <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted">Catálogo</h2>
-      <form onSubmit={saveProduct} className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_7rem_auto_auto]">
+      <form
+        id="product-form"
+        onSubmit={saveProduct}
+        className={`mb-6 grid scroll-mt-24 grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_7rem_auto_auto] ${
+          editingProductId ? 'rounded-xl border border-brand/40 bg-brand-muted/40 p-4' : ''
+        }`}
+      >
+        {editingProductId ? (
+          <p className="text-sm font-semibold text-brand sm:col-span-5">
+            Editando «{products.find((x) => x.id === editingProductId)?.name}»
+          </p>
+        ) : null}
         <Field label="Categoría">
           <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
             {categories.length === 0 ? <option value="">Sin categorías</option> : null}
@@ -278,7 +326,7 @@ export default function ProductsPage() {
             <span>Sale gratis 1 por cada</span>
             <Input
               value={freeEvery}
-              onChange={(e) => setFreeEvery(e.target.value.replace(/D/g, ''))}
+              onChange={(e) => setFreeEvery(e.target.value.replace(/[^0-9]/g, ''))}
               inputMode="numeric"
               className="w-16! text-center"
               disabled={!freeCategoryId}
@@ -314,19 +362,7 @@ export default function ProductsPage() {
             {editingProductId ? 'Guardar' : 'Agregar'}
           </Button>
           {editingProductId ? (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                setEditingProductId(null);
-                setName('');
-                setPrice('35');
-                setIsPinned(false);
-                setOptionsText('');
-                setFreeCategoryId('');
-                setFreeEvery('5');
-              }}
-            >
+            <Button type="button" variant="secondary" onClick={cancelEdit}>
               Cancelar
             </Button>
           ) : null}
@@ -339,91 +375,86 @@ export default function ProductsPage() {
         ) : products.length === 0 ? (
           <EmptyState title="Sin productos" description="Agrega el primero con el formulario de arriba." />
         ) : (
-          <TableScroll>
-          <table className="w-full min-w-[36rem] text-sm">
-            <thead className="bg-surface-secondary text-muted text-left">
-              <tr>
-                <th className="px-4 py-3 font-medium">Nombre</th>
-                <th className="px-4 py-3 font-medium">Categoría</th>
-                <th className="px-4 py-3 font-medium text-right">Precio</th>
-                <th className="px-4 py-3 font-medium">Caja</th>
-                <th className="px-4 py-3 font-medium" />
-              </tr>
-            </thead>
-            <tbody>
+          <>
+            {/* Celular: tarjetas con los botones a la vista (la tabla escondía Editar a la derecha). */}
+            <ul className="md:hidden">
               {products.map((p) => (
-                <tr key={p.id} className="border-t border-border">
-                  <td className="px-4 py-3 font-medium">
-                    {p.name}
-                    {p.options?.length ? (
-                      <div className="text-xs font-normal text-muted">{p.options.join(' · ')}</div>
-                    ) : null}
-                    {p.freeRule ? (
-                      <div className="text-xs font-normal text-success">
-                        1 gratis por cada {p.freeRule.every} de {categories.find((c) => c.id === p.freeRule!.categoryId)?.name ?? '—'}
-                      </div>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-3 text-muted">{categories.find((c) => c.id === p.categoryId)?.name ?? '—'}</td>
-                  <td className="px-4 py-3 text-right tabular">{mxn(p.priceCents)}</td>
-                  <td className="px-4 py-3">
-                    <Button
-                      type="button"
-                      variant={p.isPinned ? 'primary' : 'ghost'}
-                      className="h-8 px-2"
-                      onClick={async () => {
-                        setError('');
-                        try {
-                          await api(`/admin/products/${p.id}?branchId=${branchId}`, {
-                            method: 'PUT',
-                            body: JSON.stringify({
-                              categoryId: p.categoryId,
-                              name: p.name,
-                              priceCents: p.priceCents,
-                              isPinned: !p.isPinned,
-                            }),
-                          });
-                          await load(branchId);
-                        } catch (err) {
-                          showBlocked((err as Error).message, setError);
-                        }
-                      }}
-                    >
-                      {p.isPinned ? 'Frecuente' : 'Fijar'}
-                    </Button>
-                  </td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="h-8 px-2"
-                      onClick={() => {
-                        setEditingProductId(p.id);
-                        setName(p.name);
-                        setPrice(centsToInput(p.priceCents));
-                        setCategoryId(p.categoryId);
-                        setIsPinned(Boolean(p.isPinned));
-                        setOptionsText((p.options ?? []).join(', '));
-                        setFreeCategoryId(p.freeRule?.categoryId ?? '');
-                        setFreeEvery(String(p.freeRule?.every ?? 5));
-                      }}
-                    >
+                <li key={p.id} className={`border-t border-border px-4 py-3 first:border-t-0 ${editingProductId === p.id ? 'bg-brand-muted/40' : ''}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold">{p.name}</p>
+                      <p className="text-xs text-muted">{categories.find((c) => c.id === p.categoryId)?.name ?? '—'}</p>
+                      {p.options?.length ? <p className="text-xs text-muted">{p.options.join(' · ')}</p> : null}
+                      {p.freeRule ? (
+                        <p className="text-xs text-success">
+                          1 gratis por cada {p.freeRule.every} de {categories.find((c) => c.id === p.freeRule!.categoryId)?.name ?? '—'}
+                        </p>
+                      ) : null}
+                    </div>
+                    <span className="shrink-0 tabular font-semibold">{mxn(p.priceCents)}</span>
+                  </div>
+                  <div className="mt-2 flex gap-2">
+                    <Button type="button" variant="secondary" className="h-10 flex-1" onClick={() => startEdit(p)}>
                       Editar
                     </Button>
                     <Button
                       type="button"
-                      variant="danger"
-                      className="h-8 px-2"
-                      onClick={() => removeProduct(p)}
+                      variant={p.isPinned ? 'primary' : 'secondary'}
+                      className="h-10 flex-1"
+                      onClick={() => void togglePin(p)}
                     >
+                      {p.isPinned ? '★ Frecuente' : 'Fijar'}
+                    </Button>
+                    <Button type="button" variant="danger" className="h-10 px-3" onClick={() => removeProduct(p)}>
                       Borrar
                     </Button>
-                  </td>
-                </tr>
+                  </div>
+                </li>
               ))}
-            </tbody>
-          </table>
-          </TableScroll>
+            </ul>
+
+            <table className="hidden w-full text-sm md:table">
+              <thead className="bg-surface-secondary text-muted text-left">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Nombre</th>
+                  <th className="px-4 py-3 font-medium">Categoría</th>
+                  <th className="px-4 py-3 font-medium text-right">Precio</th>
+                  <th className="px-4 py-3 font-medium">Caja</th>
+                  <th className="px-4 py-3 font-medium" />
+                </tr>
+              </thead>
+              <tbody>
+                {products.map((p) => (
+                  <tr key={p.id} className={`border-t border-border ${editingProductId === p.id ? 'bg-brand-muted/40' : ''}`}>
+                    <td className="px-4 py-3 font-medium">
+                      {p.name}
+                      {p.options?.length ? <div className="text-xs font-normal text-muted">{p.options.join(' · ')}</div> : null}
+                      {p.freeRule ? (
+                        <div className="text-xs font-normal text-success">
+                          1 gratis por cada {p.freeRule.every} de {categories.find((c) => c.id === p.freeRule!.categoryId)?.name ?? '—'}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-3 text-muted">{categories.find((c) => c.id === p.categoryId)?.name ?? '—'}</td>
+                    <td className="px-4 py-3 text-right tabular">{mxn(p.priceCents)}</td>
+                    <td className="px-4 py-3">
+                      <Button type="button" variant={p.isPinned ? 'primary' : 'ghost'} className="h-8 px-2" onClick={() => void togglePin(p)}>
+                        {p.isPinned ? 'Frecuente' : 'Fijar'}
+                      </Button>
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <Button type="button" variant="ghost" className="h-8 px-2" onClick={() => startEdit(p)}>
+                        Editar
+                      </Button>
+                      <Button type="button" variant="danger" className="h-8 px-2" onClick={() => removeProduct(p)}>
+                        Borrar
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
         )}
       </Panel>
     </div>
