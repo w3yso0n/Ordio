@@ -1,6 +1,6 @@
 import type { KitchenLineKind } from './kitchen';
 import { buildKitchenSlip, formatItemLines, ruleLine, toPrinterAscii } from './kitchen-ticket-layout';
-import { receiptSlipPlainLines } from './receipt-ticket-layout';
+import { receiptSlipPlainLines, type PaperWidth } from './receipt-ticket-layout';
 
 export type PrinterStatus = 'ready' | 'disconnected' | 'mock';
 
@@ -45,6 +45,7 @@ export const CERTIFIED_PRINTERS = [
   { id: 'epson-tm-t20', brand: 'Epson', model: 'TM-T20', paperMm: 80 },
   { id: 'epson-tm-m30', brand: 'Epson', model: 'TM-m30', paperMm: 80 },
   { id: 'generic-80mm', brand: 'Generic', model: 'ESC/POS 80mm', paperMm: 80 },
+  { id: 'generic-58mm', brand: 'Generic', model: 'ESC/POS 58mm', paperMm: 58 },
 ] as const;
 
 export type CertifiedPrinterId = (typeof CERTIFIED_PRINTERS)[number]['id'];
@@ -59,7 +60,7 @@ function encodePrinterText(text: string): number[] {
   return bytes;
 }
 
-export function encodeEscPosReceipt(payload: ReceiptPayload): Uint8Array {
+export function encodeEscPosReceipt(payload: ReceiptPayload, paper: PaperWidth = 80): Uint8Array {
   const ESC = 0x1b;
   const GS = 0x1d;
   const init = [ESC, 0x40];
@@ -71,7 +72,7 @@ export function encodeEscPosReceipt(payload: ReceiptPayload): Uint8Array {
 
   const bytes: number[] = [...init];
   const push = (...parts: number[][]) => bytes.push(...parts.flat());
-  for (const row of receiptSlipPlainLines(payload)) {
+  for (const row of receiptSlipPlainLines(payload, paper)) {
     const centered = row.trimStart().length > 0 && row.startsWith(' ');
     if (centered) push(center, line(row.trim()), left);
     else push(left, line(row));
@@ -80,7 +81,7 @@ export function encodeEscPosReceipt(payload: ReceiptPayload): Uint8Array {
   return Uint8Array.from(bytes);
 }
 
-export function encodeEscPosKitchen(payload: KitchenTicketPayload): Uint8Array {
+export function encodeEscPosKitchen(payload: KitchenTicketPayload, paper: PaperWidth = 80): Uint8Array {
   const ESC = 0x1b;
   const GS = 0x1d;
   const init = [ESC, 0x40];
@@ -90,8 +91,8 @@ export function encodeEscPosKitchen(payload: KitchenTicketPayload): Uint8Array {
   const boldOff = [ESC, 0x45, 0x00];
   /** Número y banners: ancho y alto x2. */
   const doubleOn = [GS, 0x21, 0x11];
-  /** Ítems: alto x4 y ancho x2 (el doble de alto que antes). */
-  const itemSizeOn = [GS, 0x21, 0x13];
+  /** Ítems: alto x4 y ancho x2 (en 58 mm, alto x2 para que no se vuelva una tira). */
+  const itemSizeOn = paper === 58 ? [GS, 0x21, 0x11] : [GS, 0x21, 0x13];
   const sizeOff = [GS, 0x21, 0x00];
   const cut = [GS, 0x56, 0x41, 0x30];
   const lf = [0x0a];
@@ -120,12 +121,12 @@ export function encodeEscPosKitchen(payload: KitchenTicketPayload): Uint8Array {
         push(center, line(block.text));
         break;
       case 'rule':
-        push(left, line(ruleLine()));
+        push(left, line(ruleLine(paper)));
         break;
       case 'item':
         push(left, itemSizeOn);
         if (block.kind === 'add') push(boldOn);
-        for (const row of formatItemLines(block.qty, block.name, block.kind)) {
+        for (const row of formatItemLines(block.qty, block.name, block.kind, paper)) {
           push(line(row));
         }
         if (block.kind === 'add') push(boldOff);

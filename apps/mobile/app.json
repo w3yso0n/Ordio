@@ -15,7 +15,8 @@
     "orientation": "portrait",
     "platforms": [
       "ios",
-      "android"
+      "android",
+      "web"
     ],
     "icon": "./assets/images/logo.png",
     "scheme": "ordio",
@@ -76,6 +77,17 @@
       "eas": {
         "projectId": "85c986f9-13ec-46ae-8771-d73a1c30faef"
       }
+    },
+    "web": {
+      "output": "single",
+      "bundler": "metro",
+      "name": "Ordio Caja",
+      "shortName": "Ordio",
+      "description": "Caja Ordio: vende, envía a cocina y cobra, aun sin internet.",
+      "lang": "es",
+      "themeColor": "#F6F5F1",
+      "backgroundColor": "#F6F5F1",
+      "favicon": "./assets/images/favicon.png"
     }
   }
 }

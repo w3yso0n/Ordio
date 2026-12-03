@@ -1,0 +1,12 @@
+{
+  "name": "Ampelios",
+  "businessType": "tacos",
+  "ownerName": "Ampelios",
+  "activationCode": "AMPELIOS",
+  "categories": [
+    { "name": "Tacos de barbacoa", "products": [] },
+    { "name": "Consomé", "products": [] },
+    { "name": "Por kilo", "products": [] },
+    { "name": "Bebidas", "products": [] }
+  ]
+}

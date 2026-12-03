@@ -1,4 +1,4 @@
-import { kvGet as storeGet, kvSet as storeSet } from '../db/client.native';
+import { kvGet as storeGet, kvSet as storeSet } from '../db/client';
 
 export function kvGet(key: string): string | null {
   return storeGet(key);

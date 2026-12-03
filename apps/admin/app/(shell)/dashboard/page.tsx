@@ -86,7 +86,9 @@ export default function DashboardPage() {
       description={
         data?.lockedBranchId
           ? `Actividad de ${data.branches[0]?.name ?? 'tu sucursal'}.`
-          : 'Actividad de la empresa. Elige una sucursal para ver solo esa.'
+          : data && data.branches.length > 1
+            ? 'Actividad de la empresa. Elige una sucursal para ver solo esa.'
+            : 'Lo que llevas vendido hoy y en el mes.'
       }
       action={
         data && !data.lockedBranchId && data.branches.length > 1 ? (

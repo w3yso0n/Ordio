@@ -1,10 +1,11 @@
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import type { KitchenTicketPayload } from '@ordio/shared';
 import { KitchenTicketSlip } from '../ui/kitchen-ticket-slip';
 import { Button } from '../ui/button';
 import { Screen } from '../ui/screen';
 import { colors, space, type } from '../theme';
+import { ScreenHeader } from '../ui/kit';
 
 const samples: Array<{ label: string; payload: KitchenTicketPayload }> = [
   {
@@ -46,14 +47,13 @@ const samples: Array<{ label: string; payload: KitchenTicketPayload }> = [
 export default function KitchenPreviewScreen() {
   return (
     <Screen padded={false}>
-      <View style={{ paddingHorizontal: space[16], paddingTop: space[8], paddingBottom: space[12], gap: space[8] }}>
-        <Pressable onPress={() => router.back()} hitSlop={10} style={{ alignSelf: 'flex-start' }}>
-          <Text style={{ fontSize: type.secondary, fontWeight: '600', color: colors.brand }}>← Venta</Text>
-        </Pressable>
-        <Text style={{ fontSize: type.screen, fontWeight: '700', color: colors.textPrimary }}>Vista comanda 80 mm</Text>
-        <Text style={{ fontSize: type.secondary, color: colors.textSecondary }}>
-          Diseño de ticket térmico para cocina. Solo imprime lo de esta ronda, no el pedido acumulado.
-        </Text>
+      <View style={{ paddingHorizontal: space[20], paddingTop: space[8], paddingBottom: space[16] }}>
+        <ScreenHeader
+          title="Vista de comanda"
+          subtitle="Así sale el ticket de cocina (80 mm). Solo lleva lo nuevo de cada envío."
+          backLabel="Venta"
+          onBack={() => router.back()}
+        />
       </View>
 
       <ScrollView

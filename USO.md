@@ -62,7 +62,7 @@ La app arranca en **activar dispositivo** (`/pair`).
 
 1. **Pairing** — El encargado escribe el código de sucursal (`INDIO`). El servidor crea un `device` y devuelve JWT de tipo dispositivo. Se guarda en SecureStore (`deviceToken` + `refreshToken`). Un dispositivo queda atado a esa sucursal.
 2. **PIN** — Con el token de dispositivo pide el snapshot del catálogo (incluye cajeros de la sucursal). Eliges cajero, escribes el PIN y obtienes un JWT de cajero (`cashierToken`).
-3. **Abrir el día (admin)** — En el panel, **Caja**: elige sucursal, escribe el fondo inicial y **Abrir día**. Sin esto la app no puede tomar cuentas.
+3. **Abrir el día (opcional)** — No hace falta: con la primera venta el servidor abre el día solo, con fondo $0 (`opened_automatically`). El fondo se puede capturar después desde la caja (**⋯ → Fondo de caja**) o desde el panel (**Caja → Corregir**). También se puede abrir antes desde el panel, como siempre.
 4. **Vender** — Tocar producto → pedido. **Enviar a cocina** deja la cuenta abierta (#14). **Cobrar ahora** cierra esa cuenta.
 5. **Cuentas** — Lista de cuentas abiertas. Tocás una para seguir agregando o cobrar.
 6. **Cerrar el día (admin)** — En **Caja**, el panel muestra fondo, ventas en efectivo/tarjeta y lo que debería haber. Contás el cajón, escribís el efectivo y **Cerrar día**. No deja cerrar si hay cuentas abiertas.
@@ -71,9 +71,16 @@ La app arranca en **activar dispositivo** (`/pair`).
 
 Abre `http://localhost:3002` → redirige a `/login`.
 
-1. Entras con el owner.
-2. **Dashboard** — Ventas del día, total, efectivo vs tarjeta, desglose por hora.
-3. **Caja** — Abrir y cerrar el día por sucursal: fondo inicial, lo esperado y el efectivo contado. La app no abre ni cierra caja.
+1. Entras con el **nombre del negocio** (sin importar mayúsculas ni acentos) o con el correo, más la contraseña. La sesión dura 60 días.
+2. **Hoy** — Ventas del día, total, efectivo vs transferencia, desglose por hora.
+3. **Caja** — Fondo inicial (se puede corregir), lo esperado y el efectivo contado; cierre del día.
+4. **Ajustes** — Código para la caja, nombre y giro del negocio, **modo sencillo** y cambio de contraseña.
+5. **Negocios** — Solo para los correos de `PLATFORM_ADMIN_EMAILS`: lista de negocios y alta de uno nuevo (sucursal, caja y categorías de ejemplo según el giro).
+
+**Modo sencillo** (por defecto en negocios nuevos): el menú solo muestra Hoy, Caja, Ventas, Productos y Ajustes. Apagado, aparece todo lo de abajo. Con una sola sucursal se esconden los selectores de sucursal.
+
+Panel completo:
+
 4. **Sucursales** — CRUD de sucursales: nombre, dirección y código de pairing (si lo dejas vacío se genera). Ese código es el que escribe la caja en `/pair`.
 5. **Productos** — Elige sucursal, luego categorías y catálogo (alta, edición y baja). Un cambio emite `catalog.updated` por WebSocket a esa sucursal (`cash.session.changed` cuando abre o cierra caja).
 6. **Usuarios** — Dos listas: **panel web** (correo y contraseña, rol admin) y **caja** (nombre, PIN y sucursal). El owner no se borra.
@@ -122,9 +129,53 @@ GET/POST /api/admin/users
 PUT/DELETE /api/admin/users/:id
 ```
 
+## Caja en iPhone (web, sin App Store)
+
+La caja también se exporta como app web instalable:
+
+```
+cd apps/mobile
+EXPO_PUBLIC_API_URL=https://TU-API/api node scripts/build-web.js   # genera dist-web/
+```
+
+- Sube `dist-web/` a cualquier hosting estático con **HTTPS** (Vercel, Netlify, Cloudflare Pages). El script ya deja `vercel.json`, `_redirects` y `_headers` para que todas las rutas caigan en `index.html`.
+- En el iPhone: abre la URL en **Safari → Compartir → Agregar a inicio**. Queda como app a pantalla completa.
+- Sin internet: abre igual (service worker), vende con el catálogo guardado y sube las ventas sola cuando vuelve la red.
+- Safari no tiene Bluetooth: no imprime en la térmica. En su lugar, el ticket se puede **Compartir** (WhatsApp, mensaje) o copiar.
+- El panel (`apps/admin`) también se puede agregar a inicio en el iPhone.
+
+## Modo vender / modo administrar
+
+Caja y panel son dos apps separadas para no mezclar tomar órdenes con administrar:
+
+- En el panel, botón **Vender ›** (arriba en el celular; selector **Administrar | Vender** en el menú). Abre la Caja ya vinculada al negocio, sin escribir el código. Con varias sucursales pregunta cuál.
+- En la Caja, **⋯ → Administrar el negocio** lleva al panel. El panel pide contraseña, así que un mesero no entra.
+- Para conectarlas: `NEXT_PUBLIC_CAJA_URL=https://url-de-la-caja` al compilar el panel y `EXPO_PUBLIC_ADMIN_URL=https://url-del-panel` al compilar la caja. Sin estas variables los botones no aparecen (en local se usan los puertos de desarrollo).
+
+## Productos con opciones
+
+En **Productos**, el campo **Opciones** (separadas por coma, ej. `Verde, Rojo, Negro`). En la caja, al tocar el producto pregunta cuál; la opción sale en la comanda y el ticket (`Aguachile 1/2 litro · Verde`). Cada opción va en su propia línea.
+
+## Alta de un negocio con su menú
+
+```
+cd apps/backend
+ORDIO_API=https://api-ordio.dogix.tech/api ORDIO_ADMIN=<tu correo> ORDIO_ADMIN_PASSWORD=<tu contraseña> \
+  node scripts/alta-negocio.mjs scripts/negocios/el-toldito.json
+```
+
+Crea el negocio, su caja, categorías y productos, e imprime la contraseña y el código de caja. Menús listos en `scripts/negocios/` (El Toldito, Ampelios). Si el negocio ya existe y el archivo trae `"password"`, solo agrega lo que falte.
+
+## Puesta en producción de estos cambios
+
+1. Correr las migraciones `1700000000008-EasyStart` (día automático, login por nombre, modo sencillo, plataforma) y `1700000000009-ProductOptions` (opciones de producto). Los negocios existentes quedan con el panel completo.
+2. Variables del backend:
+   - `PLATFORM_ADMIN_EMAILS=tu@correo` — quién ve **Negocios** y puede dar de alta empresas (separados por coma).
+   - `JWT_REFRESH_EXPIRES=60d` y `JWT_ADMIN_REFRESH_EXPIRES=60d` — sesión de 60 días. Si no existen, el código ya usa 60d; si existen con otro valor (p. ej. 30d), ese valor manda.
+
 ## Impresora
 
-En la caja: **Venta → Impresora**. Empareja la térmica en Ajustes > Bluetooth del teléfono, búsca en la app y elígela. Queda guardada en el dispositivo. Al enviar a cocina y al cobrar se manda ESC/POS por Bluetooth Classic (SPP). Sin impresora elegida la venta sigue igual.
+En la caja: **Venta → Impresora**. Elige el **ancho del papel (58 mm o 80 mm)**. Empareja la térmica en Ajustes > Bluetooth del teléfono, búscala en la app y elígela. Queda guardada en el dispositivo. Al enviar a cocina y al cobrar se manda ESC/POS por Bluetooth Classic (SPP). Sin impresora elegida la venta sigue igual.
 
 Bluetooth Classic no entra en Expo Go: hace falta un development build (`pnpm --filter @ordio/mobile exec expo run:android` o el perfil `development` de EAS). `EXPO_PUBLIC_PRINTER_ADDRESS` (MAC o `bt:AA:BB:CC:DD:EE:FF`) sirve de respaldo si aún no hay una impresora guardada.
 

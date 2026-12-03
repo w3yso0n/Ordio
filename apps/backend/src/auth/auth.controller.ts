@@ -17,7 +17,7 @@ export class AuthController {
   @Post('admin/login')
   adminLogin(@Body() body: unknown) {
     const dto = adminLoginSchema.parse(body);
-    return this.auth.adminLogin(dto.email, dto.password);
+    return this.auth.adminLogin(dto.identifier, dto.password);
   }
 
   @Post('device/pair')

@@ -18,6 +18,7 @@ import { enterWithoutPin } from '../lib/device-login';
 import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { Screen } from '../ui/screen';
+import { EmptyState } from '../ui/kit';
 import { colors, radius, space, type } from '../theme';
 
 export default function PinScreen() {
@@ -48,27 +49,27 @@ function DirectEntry() {
       <View style={{ flex: 1, justifyContent: 'center', gap: space[16] }}>
         {error ? (
           <>
-            <Text style={{ fontSize: type.title, fontWeight: '700', color: colors.textPrimary }}>No se pudo entrar</Text>
-            <Text style={{ fontSize: type.secondary, color: colors.textSecondary }}>{error}</Text>
+            <EmptyState glyph="⚠︎" title="No se pudo entrar" body={error} />
             <Button
               label="Reintentar"
+              size="lg"
               onPress={() => {
                 setError('');
                 setAttempt((n) => n + 1);
               }}
             />
             <Button
-              label="Cambiar sucursal"
+              label="Usar otro código"
               variant="ghost"
               onPress={() =>
-                confirmSignOut('Vas a desvincular esta caja. Después escribe el código de sucursal otra vez.')
+                confirmSignOut('Vas a desvincular este teléfono. Después escribe el código de tu negocio otra vez.')
               }
             />
           </>
         ) : (
-          <View style={{ alignItems: 'center', gap: space[12] }}>
-            <ActivityIndicator color={colors.brand} />
-            <Text style={{ fontSize: type.secondary, color: colors.textSecondary }}>Entrando a la caja…</Text>
+          <View style={{ alignItems: 'center', gap: space[16] }}>
+            <ActivityIndicator color={colors.brand} size="large" />
+            <Text style={{ fontSize: type.body, fontWeight: '600', color: colors.textSecondary }}>Abriendo la caja…</Text>
           </View>
         )}
       </View>

@@ -1,5 +1,5 @@
-import { randomUUID } from 'expo-crypto';
-import { queueDone, queueFail, queueInsert, queuePending, queuePendingCount, queueUpdatePayload } from '../db/client.native';
+import { randomUUID } from './uuid';
+import { queueDone, queueFail, queueInsert, queuePending, queuePendingCount, queueUpdatePayload } from '../db/client';
 import { API, authHeaders, ensureAccessToken } from './api';
 import { markPaidSynced, saveCachedSession } from './local-checks';
 import { isNetworkError } from './network';
@@ -94,15 +94,17 @@ export async function flushSyncQueue(): Promise<number> {
         ? ({ ...(op.body as Record<string, unknown>) } as Record<string, unknown>)
         : undefined;
 
+    // Las ventas hechas sin red se suben aunque nadie haya abierto el día:
+    // el servidor usa el día abierto o lo abre solo (fondo $0).
     if (body && (op.operation === 'upsert_order' || op.operation === 'pay_order')) {
-      if (!session?.id) {
-        queueFail(row.id, 'Abre el día en la caja para subir estas ventas.');
-        continue;
-      }
-      body.cashRegisterSessionId = session.id;
-      if (op.operation === 'upsert_order') {
-        body.branchId = session.branchId;
-        body.cashierUserId = session.openedByUserId;
+      if (session?.id) {
+        body.cashRegisterSessionId = session.id;
+        if (op.operation === 'upsert_order') {
+          body.branchId = session.branchId;
+          body.cashierUserId = session.openedByUserId;
+        }
+      } else {
+        delete body.cashRegisterSessionId;
       }
     }
 

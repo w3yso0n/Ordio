@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import {
   connectPrinter,
@@ -9,13 +9,16 @@ import {
   scanPrinters,
   type DiscoveredPrinter,
 } from '../print/bluetooth';
-import { clearSavedPrinter, getSavedPrinter, savePrinter, type SavedPrinter } from '../print/printer-store';
+import { clearSavedPrinter, getPaperWidth, getSavedPrinter, savePrinter, setPaperWidth, type SavedPrinter } from '../print/printer-store';
+import type { PaperWidth } from '@ordio/shared';
 import { Button } from '../ui/button';
 import { Screen } from '../ui/screen';
 import { colors, radius, space, type } from '../theme';
+import { showDialog } from '../ui/dialog';
 
 export default function PrinterScreen() {
   const [saved, setSaved] = useState<SavedPrinter | null>(null);
+  const [paper, setPaper] = useState<PaperWidth>(() => getPaperWidth());
   const [connected, setConnected] = useState(false);
   const [paired, setPaired] = useState<DiscoveredPrinter[]>([]);
   const [found, setFound] = useState<DiscoveredPrinter[]>([]);
@@ -91,7 +94,7 @@ export default function PrinterScreen() {
   }
 
   function forget() {
-    Alert.alert('Quitar impresora', 'Esta caja dejará de imprimir tickets hasta que elijas otra.', [
+    showDialog('Quitar impresora', 'Esta caja dejará de imprimir tickets hasta que elijas otra.', [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Quitar',
@@ -184,6 +187,39 @@ export default function PrinterScreen() {
             <Text style={{ fontSize: type.secondary, fontWeight: '600', color: colors.danger }}>Quitar</Text>
           </Pressable>
         ) : null}
+      </View>
+
+      <View style={{ marginBottom: space[16], gap: space[8] }}>
+        <Text style={{ fontSize: type.meta, fontWeight: '700', letterSpacing: 1.2, color: colors.textMuted }}>ANCHO DEL PAPEL</Text>
+        <View style={{ flexDirection: 'row', gap: space[8] }}>
+          {([58, 80] as PaperWidth[]).map((width) => {
+            const active = paper === width;
+            return (
+              <Pressable
+                key={width}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => {
+                  setPaper(width);
+                  setPaperWidth(width);
+                }}
+                style={{
+                  flex: 1,
+                  minHeight: 56,
+                  borderRadius: radius.md,
+                  borderWidth: 1,
+                  borderColor: active ? colors.brand : colors.border,
+                  backgroundColor: active ? colors.brandMuted : colors.surface,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ fontSize: type.body, fontWeight: '800', color: active ? colors.brandPressed : colors.textPrimary }}>{width} mm</Text>
+                <Text style={{ fontSize: type.meta, color: colors.textMuted }}>{width === 58 ? 'Chica, portátil' : 'Grande, de mostrador'}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
       {error ? (

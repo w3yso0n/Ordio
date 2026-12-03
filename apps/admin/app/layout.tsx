@@ -15,13 +15,14 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: 'Ordio',
   description: 'Punto de venta para negocios pequeños',
+  appleWebApp: { title: 'Ordio Panel', capable: true, statusBarStyle: 'default' },
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#f15a29',
+  themeColor: '#f6f5f1',
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {

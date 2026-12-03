@@ -23,6 +23,10 @@ export class CashRegisterSession extends TenantEntity {
   @Column({ name: 'opening_amount_cents', type: 'int' })
   openingAmountCents: number;
 
+  /** El día se abrió solo con la primera venta (fondo $0); falta capturar el fondo real. */
+  @Column({ name: 'opened_automatically', type: 'boolean', default: false })
+  openedAutomatically: boolean;
+
   @Column({ name: 'expected_closing_cents', type: 'int', nullable: true })
   expectedClosingCents: number | null;
 

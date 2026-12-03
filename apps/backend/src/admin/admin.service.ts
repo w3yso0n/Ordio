@@ -200,6 +200,7 @@ export class AdminService {
       isActive?: boolean;
       sortOrder?: number;
       isPinned?: boolean;
+      options?: string[] | null;
     },
   ) {
     const manager = getTenantManager();
@@ -216,6 +217,10 @@ export class AdminService {
     product.sku = data.sku ?? null;
     product.isActive = data.isActive ?? true;
     product.sortOrder = data.sortOrder ?? 0;
+    if (data.options !== undefined) {
+      const unique = [...new Set((data.options ?? []).map((o) => o.trim()).filter(Boolean))];
+      product.options = unique.length ? unique : null;
+    }
     if (data.isPinned !== undefined) product.isPinned = data.isPinned;
     else if (!id) product.isPinned = false;
     const saved = await manager.save(product);

@@ -1,7 +1,7 @@
-import { Alert } from 'react-native';
+import { showDialog } from '../ui/dialog';
 import { router } from 'expo-router';
 import { clearDeviceSession } from './api';
-import { queueClear } from '../db/client.native';
+import { queueClear } from '../db/client';
 import { clearLocalSessionData } from './local-checks';
 import { resetTicketStore } from './ticket-store';
 
@@ -14,7 +14,7 @@ export async function signOutToPair() {
 }
 
 export function confirmSignOut(message: string) {
-  Alert.alert('Cerrar sesión', message, [
+  showDialog('Cerrar sesión', message, [
     { text: 'Cancelar', style: 'cancel' },
     { text: 'Salir', style: 'destructive', onPress: () => void signOutToPair() },
   ]);

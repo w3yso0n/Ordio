@@ -9,7 +9,10 @@
     "run:android": "expo run:android",
     "ios": "expo start --ios",
     "lint": "expo lint",
-    "update:preview": "npx eas-cli update --channel preview"
+    "update:preview": "npx eas-cli update --channel preview",
+    "web": "expo start --web",
+    "build:web": "node scripts/build-web.js",
+    "serve:web": "npx serve dist-web -s -l 8090"
   },
   "dependencies": {
     "@expo/ui": "~57.0.12",

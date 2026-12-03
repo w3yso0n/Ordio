@@ -15,6 +15,8 @@ type Session = {
   declaredClosingCents: number | null;
   differenceCents: number | null;
   openedAt: string;
+  /** Se abrió solo con la primera venta: el fondo quedó en $0 hasta que alguien lo capture. */
+  openedAutomatically?: boolean;
   closedAt: string | null;
 };
 type MovementType = 'deposit' | 'withdrawal' | 'expense';
@@ -51,6 +53,8 @@ export default function CashPage() {
   const [loadError, setLoadError] = useState('');
   const [data, setData] = useState<CashDay | null>(null);
   const [opening, setOpening] = useState('0');
+  const [fund, setFund] = useState('');
+  const [editingFund, setEditingFund] = useState(false);
   const [closing, setClosing] = useState('0');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -104,6 +108,31 @@ export default function CashPage() {
       await load(branchId);
     } catch (err) {
       showBlocked((err as Error).message, setError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveFund(e: FormEvent) {
+    e.preventDefault();
+    setError('');
+    if (!data?.session) return;
+    const openingAmountCents = pesosToCents(fund);
+    if (openingAmountCents == null) {
+      setError('Escribe el fondo, por ejemplo 500 o 500.50');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api(`/admin/cash/${data.session.id}/opening`, {
+        method: 'POST',
+        body: JSON.stringify({ openingAmountCents }),
+      });
+      setFund('');
+      setEditingFund(false);
+      await load(branchId, false);
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -192,18 +221,20 @@ export default function CashPage() {
         description="Fondo, efectivo, transferencia y corte. El detalle de lo que pidieron está en Ventas."
       />
       {loadError || branchesError ? <LoadError message={loadError || branchesError} /> : null}
-      <div className="mb-5">
-        <Field label="Sucursal">
-          <Select value={branchId} onChange={(e) => onBranchChange(e.target.value)}>
-            {branches.length === 0 ? <option value="">Sin sucursales</option> : null}
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
+      {branches.length > 1 ? (
+        <div className="mb-5">
+          <Field label="Sucursal">
+            <Select value={branchId} onChange={(e) => onBranchChange(e.target.value)}>
+              {branches.length === 0 ? <option value="">Sin sucursales</option> : null}
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      ) : null}
       {error ? <Alert>{error}</Alert> : null}
 
       {!branchId ? (
@@ -214,8 +245,8 @@ export default function CashPage() {
         <Panel className="p-5 md:p-6">
           <h2 className="text-lg font-semibold text-foreground md:text-base">Abrir el día</h2>
           <p className="mt-1 text-sm text-muted">
-            Con esto las cajas de la sucursal ya pueden tomar cuentas. El fondo es el efectivo con el que arranca el
-            cajón.
+            No es obligatorio: el día se abre solo con la primera venta. Ábrelo aquí si quieres capturar desde ya el
+            efectivo con el que arranca el cajón.
           </p>
           <form onSubmit={(e) => void openDay(e)} className="mt-5 grid gap-3">
             <Field label="Fondo inicial (pesos)">
@@ -231,10 +262,64 @@ export default function CashPage() {
           <Panel className="p-5 md:p-6">
             <div className="mb-4 md:mb-6">
               <div className="text-xs font-bold tracking-[0.16em] text-brand">DÍA ABIERTO</div>
-              <p className="mt-1 text-sm text-muted">Desde {dateTime(open.openedAt)}</p>
+              <p className="mt-1 text-sm text-muted">
+                Desde {dateTime(open.openedAt)}
+                {open.openedAutomatically ? ' · se abrió solo con la primera venta' : ''}
+              </p>
             </div>
+            {open.openedAutomatically || editingFund ? (
+              <form
+                onSubmit={(e) => void saveFund(e)}
+                className="mb-5 grid gap-3 rounded-xl bg-brand-muted/60 p-4 md:grid-cols-[1fr_12rem_auto] md:items-end"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-foreground">
+                    {open.openedAutomatically ? '¿Con cuánto efectivo empezaron hoy?' : 'Corregir fondo inicial'}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Es opcional. Sirve para que el corte te diga cuánto debería haber en el cajón.
+                  </p>
+                </div>
+                <Field label="Fondo (pesos)">
+                  <Input
+                    value={fund}
+                    onChange={(e) => setFund(e.target.value)}
+                    inputMode="decimal"
+                    placeholder={centsToInput(open.openingAmountCents)}
+                  />
+                </Field>
+                <div className="flex gap-2">
+                  <Button type="submit" className="flex-1 md:flex-none" disabled={busy}>
+                    Guardar
+                  </Button>
+                  {editingFund ? (
+                    <Button type="button" variant="ghost" onClick={() => setEditingFund(false)}>
+                      Cancelar
+                    </Button>
+                  ) : null}
+                </div>
+              </form>
+            ) : null}
             <div className="grid grid-cols-2 gap-3 md:grid-cols-5 md:gap-0">
-              <Metric label="Fondo inicial" value={mxn(open.openingAmountCents)} />
+              <div className="min-w-0">
+                <Metric
+                  label="Fondo inicial"
+                  value={open.openedAutomatically ? 'Sin capturar' : mxn(open.openingAmountCents)}
+                  valueClassName={open.openedAutomatically ? 'text-muted' : ''}
+                />
+                {!open.openedAutomatically && !editingFund ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFund(centsToInput(open.openingAmountCents));
+                      setEditingFund(true);
+                    }}
+                    className="mt-1 px-3 text-xs font-semibold text-brand hover:underline md:px-0"
+                  >
+                    Corregir
+                  </button>
+                ) : null}
+              </div>
               <Metric label="Ventas efectivo" value={mxn(summary?.cashSalesCents ?? 0)} />
               <Metric label="Transferencia" value={mxn(summary?.transferSalesCents ?? 0)} />
               <Metric

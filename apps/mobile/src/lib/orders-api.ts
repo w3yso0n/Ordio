@@ -1,4 +1,4 @@
-import { randomUUID } from 'expo-crypto';
+import { randomUUID } from './uuid';
 import { applyKitchenSend, kitchenDelta, type KitchenTicketPayload, type ReceiptPayload } from '@ordio/shared';
 import { AuthError, apiFetch, decodeJwtPayload, peekAccessToken } from './api';
 import { shouldQueueLocally } from './network';
@@ -67,6 +67,10 @@ function apiSessionId(id: string | undefined) {
   return id && SESSION_UUID.test(id) ? id : undefined;
 }
 
+/**
+ * Día de caja para la venta. Nunca bloquea: si nadie abrió el día, el servidor lo abre solo
+ * (fondo $0) con la primera cuenta, así que aquí basta con saber la sucursal.
+ */
 async function currentSession(): Promise<CachedSession> {
   try {
     const session = await apiFetch('/cash/sessions/current');
@@ -79,24 +83,41 @@ async function currentSession(): Promise<CachedSession> {
       saveCachedSession(cached);
       return cached;
     }
-    throw Object.assign(
-      new Error('Hoy no hay caja abierta. Abre el día para enviar a cocina o cobrar.'),
-      { status: 400 },
-    );
   } catch (err) {
-    if (/caja abierta/i.test(String((err as Error).message ?? ''))) throw err;
     if (!shouldQueueLocally(err) && !(err instanceof AuthError)) throw err;
   }
-  const local = fallbackSession() ?? (await sessionFromToken());
+  const local = (await sessionFromToken()) ?? fallbackSession();
   if (!local?.branchId) {
     throw new Error('Conéctate una vez para guardar esta caja. Después puedes vender sin internet.');
   }
+  // Si el id guardado ya no es del día abierto (o no hay), el servidor usa el abierto o abre uno nuevo.
   return local;
 }
 
-/** Abre el día de la sucursal desde la caja. Solo con conexión. */
+export type CashDayInfo = {
+  id: string;
+  openingAmountCents: number;
+  openedAutomatically: boolean;
+} | null;
+
+/** Día abierto de la sucursal (o null). Solo con conexión. */
+export async function fetchCashDay(): Promise<CashDayInfo> {
+  const session = await apiFetch('/cash/sessions/current');
+  if (!session?.id) return null;
+  saveCachedSession({ id: session.id, branchId: session.branchId, openedByUserId: session.openedByUserId });
+  return {
+    id: session.id,
+    openingAmountCents: Number(session.openingAmountCents ?? 0),
+    openedAutomatically: Boolean(session.openedAutomatically),
+  };
+}
+
+/**
+ * Captura con cuánto efectivo empezó la caja. Si el día no estaba abierto lo abre;
+ * si ya estaba (incluso abierto solo en $0), corrige el fondo. Solo con conexión.
+ */
 export async function openCashDay(openingAmountCents: number): Promise<CachedSession> {
-  const session = await apiFetch('/cash/sessions/open', {
+  const session = await apiFetch('/cash/sessions/current/opening', {
     method: 'POST',
     headers: { 'Idempotency-Key': randomUUID() },
     body: JSON.stringify({ openingAmountCents }),
@@ -150,8 +171,9 @@ function applyLocalSend(order: LocalOrder): { order: LocalOrder; kitchen: Kitche
 function receiptFor(order: LocalOrder, method: 'cash' | 'transfer', saleId: string): ReceiptPayload {
   const ctx = loadDeviceContext();
   return {
-    organizationName: 'Ordio',
-    branchName: ctx?.branchName ?? 'Sucursal',
+    organizationName: ctx?.businessName ?? ctx?.branchName ?? 'Ordio',
+    // Si el negocio tiene una sola sucursal con el mismo nombre, no se repite en el ticket.
+    branchName: ctx?.branchName && ctx.branchName !== ctx.businessName ? ctx.branchName : '',
     saleId,
     dailyNumber: order.dailyNumber,
     createdAtIso: new Date().toISOString(),

@@ -1,4 +1,5 @@
 import { kvGetJson, kvSetJson } from './kv';
+import { saveDeviceContext } from './local-checks';
 
 export type CatalogProduct = {
   id: string;
@@ -6,6 +7,8 @@ export type CatalogProduct = {
   priceCents: number;
   categoryId: string;
   isPinned: boolean;
+  /** Opciones a elegir al tocarlo (ej. Verde, Rojo, Negro). */
+  options?: string[];
 };
 
 export type CatalogCategory = { id: string; name: string };
@@ -13,6 +16,8 @@ export type CatalogCategory = { id: string; name: string };
 export type CachedCatalog = {
   products: CatalogProduct[];
   categories: CatalogCategory[];
+  /** Nombre del negocio y la sucursal para el ticket. */
+  business?: { name: string | null; branchName: string | null } | null;
 };
 
 const KEY = 'catalog';
@@ -23,6 +28,12 @@ export function loadCachedCatalog(): CachedCatalog | null {
 
 export function saveCachedCatalog(catalog: CachedCatalog) {
   kvSetJson(KEY, catalog);
+  if (catalog.business?.name || catalog.business?.branchName) {
+    saveDeviceContext({
+      businessName: catalog.business.name ?? undefined,
+      branchName: catalog.business.branchName ?? undefined,
+    });
+  }
 }
 
 export function parseCatalogSnapshot(data: {
@@ -33,10 +44,13 @@ export function parseCatalogSnapshot(data: {
     categoryId: string;
     isPinned?: boolean;
     isActive?: boolean;
+    options?: string[] | null;
   }>;
   categories?: Array<{ id: string; name: string; isActive?: boolean }>;
+  business?: { name: string | null; branchName: string | null } | null;
 }): CachedCatalog {
   return {
+    business: data.business ?? null,
     products: (data.products ?? [])
       .filter((p) => p.isActive !== false)
       .map((p) => ({
@@ -45,6 +59,7 @@ export function parseCatalogSnapshot(data: {
         priceCents: p.priceCents,
         categoryId: p.categoryId,
         isPinned: Boolean(p.isPinned),
+        options: Array.isArray(p.options) && p.options.length ? p.options : undefined,
       })),
     categories: (data.categories ?? [])
       .filter((c) => c.isActive !== false)

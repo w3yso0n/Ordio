@@ -1,4 +1,5 @@
 import { kitchenBanner, type KitchenLineKind } from './kitchen';
+import { paperChars, type PaperWidth } from './receipt-ticket-layout';
 
 /** Ancho útil típico en Font A para papel de 80 mm (≈48 caracteres). */
 export const KITCHEN_SLIP_CHARS = 48;
@@ -64,8 +65,13 @@ export type KitchenSlipInput = {
   lines: Array<{ name: string; qty: number; kind: KitchenLineKind }>;
 };
 
-function ruleLine(): string {
-  return '-'.repeat(KITCHEN_SLIP_CHARS);
+function ruleLine(paper: PaperWidth = 80): string {
+  return '-'.repeat(paperChars(paper));
+}
+
+/** Los ítems van a doble ancho: caben la mitad de caracteres. */
+function itemChars(paper: PaperWidth = 80): number {
+  return paper === 58 ? 16 : KITCHEN_ITEM_CHARS;
 }
 
 function formatTime(iso: string): string {
@@ -90,11 +96,12 @@ function wrapText(text: string, width: number, indent = ''): string[] {
   return lines.length ? lines : [''];
 }
 
-function formatItemLines(qty: number, name: string, kind: KitchenLineKind): string[] {
+function formatItemLines(qty: number, name: string, kind: KitchenLineKind, paper: PaperWidth = 80): string[] {
+  const max = itemChars(paper);
   const label = toPrinterAscii(name.toUpperCase());
   if (kind === 'void') {
     const head = `VOID ${String(qty).padStart(2, ' ')}`;
-    const firstWidth = KITCHEN_ITEM_CHARS - head.length - 1;
+    const firstWidth = max - head.length - 1;
     const wrapped = wrapText(label, firstWidth);
     const result = [`${head} ${wrapped[0] ?? ''}`.trimEnd()];
     const contIndent = ' '.repeat(head.length + 1);
@@ -105,7 +112,7 @@ function formatItemLines(qty: number, name: string, kind: KitchenLineKind): stri
   }
 
   const qtyCol = String(qty).padStart(2, ' ');
-  const firstWidth = KITCHEN_ITEM_CHARS - 4;
+  const firstWidth = max - 4;
   const wrapped = wrapText(label, firstWidth);
   const result = [`${qtyCol}  ${wrapped[0] ?? ''}`.trimEnd()];
   const contIndent = '     ';
@@ -164,7 +171,8 @@ export function buildKitchenSlip(payload: KitchenSlipInput): KitchenSlipBlock[] 
 }
 
 /** Líneas planas tal como saldrían en la impresora (para logs y ESC/POS). */
-export function kitchenSlipPlainLines(payload: KitchenSlipInput): string[] {
+export function kitchenSlipPlainLines(payload: KitchenSlipInput, paper: PaperWidth = 80): string[] {
+  const chars = paperChars(paper);
   const out: string[] = [];
   for (const block of buildKitchenSlip(payload)) {
     switch (block.type) {
@@ -172,22 +180,22 @@ export function kitchenSlipPlainLines(payload: KitchenSlipInput): string[] {
         for (let i = 0; i < block.lines; i++) out.push('');
         break;
       case 'title':
-        out.push(centerText(block.text, KITCHEN_SLIP_CHARS));
+        out.push(centerText(block.text, chars));
         break;
       case 'number':
-        out.push(centerText(block.text, KITCHEN_SLIP_CHARS));
+        out.push(centerText(block.text, chars));
         break;
       case 'banner':
-        out.push(centerText(block.text, KITCHEN_SLIP_CHARS));
+        out.push(centerText(block.text, chars));
         break;
       case 'meta':
-        out.push(centerText(block.text, KITCHEN_SLIP_CHARS));
+        out.push(centerText(block.text, chars));
         break;
       case 'rule':
-        out.push(ruleLine());
+        out.push(ruleLine(paper));
         break;
       case 'item':
-        out.push(...formatItemLines(block.qty, block.name, block.kind));
+        out.push(...formatItemLines(block.qty, block.name, block.kind, paper));
         break;
     }
   }

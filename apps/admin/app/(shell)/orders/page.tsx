@@ -75,22 +75,24 @@ export default function OrdersPage() {
         title="Pedidos a cocina"
         description="Aquí salen las comandas al enviar desde la caja. Sirve de pantalla de cocina hasta que haya impresora."
         action={
-          <Field label="Sucursal">
-            <Select
-              value={branchId}
-              onChange={(e) => {
-                setBranchId(e.target.value);
-                void load(e.target.value);
-              }}
-            >
-              {branches.length === 0 ? <option value="">Sin sucursales</option> : null}
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          branches.length > 1 ? (
+            <Field label="Sucursal">
+              <Select
+                value={branchId}
+                onChange={(e) => {
+                  setBranchId(e.target.value);
+                  void load(e.target.value);
+                }}
+              >
+                {branches.length === 0 ? <option value="">Sin sucursales</option> : null}
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          ) : undefined
         }
       />
       {loadError || branchesError ? <LoadError message={loadError || branchesError} /> : null}

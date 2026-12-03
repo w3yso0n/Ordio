@@ -3,9 +3,10 @@ import { IsNull } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
-import { Branch, Device, User } from '../entities';
+import { Branch, Device, Organization, User } from '../entities';
 import { getTenantManager } from '../tenant/tenant-context';
 import { JwtPayload } from './auth.types';
+import { adminRefreshExpires, cashierRefreshExpires, platformAdminEmails } from './session-length';
 
 @Injectable()
 export class AuthService {
@@ -13,7 +14,8 @@ export class AuthService {
 
   private accessExpires(typ: JwtPayload['typ']) {
     if (typ === 'admin') return process.env.JWT_ADMIN_ACCESS_EXPIRES ?? '30d';
-    return process.env.JWT_DEVICE_ACCESS_EXPIRES ?? process.env.JWT_REFRESH_EXPIRES ?? '7d';
+    // El token corto se renueva solo con el refresh (60 días), incluso tras días sin red.
+    return process.env.JWT_DEVICE_ACCESS_EXPIRES ?? '7d';
   }
 
   private tokens(payload: JwtPayload, refreshExpires: string) {
@@ -26,17 +28,39 @@ export class AuthService {
     return { accessToken, refreshToken };
   }
 
-  async adminLogin(email: string, password: string) {
+  /**
+   * Entrar al panel con el correo **o con el nombre del negocio** + contraseña.
+   * Se prueba la contraseña contra cada usuario que coincide (dueño primero), así funciona aunque
+   * el mismo correo exista en dos negocios o el negocio tenga varios usuarios del panel.
+   */
+  async adminLogin(identifier: string, password: string) {
     const manager = getTenantManager();
-    const rows = await manager.query(
-      `SELECT user_id, organization_id, password_hash, role, is_active FROM lookup_admin_by_email($1)`,
-      [email],
-    );
-    const row = rows[0];
-    if (!row?.password_hash) throw new UnauthorizedException('Invalid credentials');
-    if (!row.is_active) throw new UnauthorizedException('Inactive user');
-    const ok = await bcrypt.compare(password, row.password_hash);
-    if (!ok) throw new UnauthorizedException('Invalid credentials');
+    const value = identifier.trim();
+    const byEmail = value.includes('@');
+    const rows = (await manager.query(
+      byEmail
+        ? `SELECT user_id, organization_id, password_hash, role, is_active FROM lookup_admins_by_email($1)`
+        : `SELECT user_id, organization_id, password_hash, role, is_active FROM lookup_admins_by_business($1)`,
+      [value],
+    )) as Array<{ user_id: string; organization_id: string; password_hash: string | null; is_active: boolean }>;
+
+    let row: (typeof rows)[number] | null = null;
+    for (const candidate of rows) {
+      if (candidate.password_hash && (await bcrypt.compare(password, candidate.password_hash))) {
+        row = candidate;
+        break;
+      }
+    }
+    if (!row) {
+      throw new UnauthorizedException(
+        byEmail
+          ? 'Correo o contraseña incorrectos.'
+          : rows.length === 0
+            ? 'No encontramos ese negocio. Revisa el nombre o entra con tu correo.'
+            : 'Contraseña incorrecta.',
+      );
+    }
+    if (!row.is_active) throw new UnauthorizedException('Tu usuario está desactivado. Pide acceso al dueño.');
 
     await manager.query(`SELECT set_config('app.current_org_id', $1, true)`, [row.organization_id]);
     const user = await manager.findOneByOrFail(User, { id: row.user_id });
@@ -55,7 +79,7 @@ export class AuthService {
           userId: user.id,
           role: user.role,
         },
-        process.env.JWT_ADMIN_REFRESH_EXPIRES ?? '30d',
+        adminRefreshExpires(),
       ),
     };
   }
@@ -93,7 +117,7 @@ export class AuthService {
           branchId: branch.id,
           deviceId: device.id,
         },
-        process.env.JWT_REFRESH_EXPIRES ?? '7d',
+        cashierRefreshExpires(),
       ),
     };
   }
@@ -130,7 +154,7 @@ export class AuthService {
           userId: user.id,
           role: user.role,
         },
-        process.env.JWT_REFRESH_EXPIRES ?? '7d',
+        cashierRefreshExpires(),
       ),
     };
   }
@@ -171,7 +195,7 @@ export class AuthService {
           userId: user.id,
           role: user.role,
         },
-        process.env.JWT_REFRESH_EXPIRES ?? '7d',
+        cashierRefreshExpires(),
       ),
     };
   }
@@ -200,8 +224,8 @@ export class AuthService {
     }
     const expires =
       rest.typ === 'admin'
-        ? (process.env.JWT_ADMIN_REFRESH_EXPIRES ?? '30d')
-        : (process.env.JWT_REFRESH_EXPIRES ?? '7d');
+        ? adminRefreshExpires()
+        : cashierRefreshExpires();
     return this.tokens(rest, expires);
   }
 
@@ -211,7 +235,24 @@ export class AuthService {
       const found = await manager.findOneBy(User, { id: payload.userId });
       if (!found) return { payload, user: null };
       const { passwordHash: _p, pinHash: _h, ...user } = found;
-      return { payload, user };
+      if (payload.typ !== 'admin') return { payload, user };
+      // Panel: datos del negocio para decidir qué mostrar (modo sencillo, una o varias sucursales).
+      const organization = await manager.findOneBy(Organization, { id: payload.organizationId });
+      const branchCount = await manager.count(Branch);
+      return {
+        payload,
+        user,
+        organization: organization
+          ? {
+              id: organization.id,
+              name: organization.name,
+              businessType: organization.businessType,
+              simpleMode: organization.simpleMode,
+            }
+          : null,
+        branchCount,
+        isPlatformAdmin: Boolean(found.email && platformAdminEmails().includes(found.email.toLowerCase())),
+      };
     }
     return { payload };
   }

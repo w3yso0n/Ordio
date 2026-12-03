@@ -17,6 +17,14 @@ export class Organization {
   @Column({ default: 'MXN' })
   currency: string;
 
+  /** Giro: tacos, neveria, perfumeria, cafeteria, tienda, otro… (texto libre). */
+  @Column({ name: 'business_type', type: 'text', nullable: true })
+  businessType: string | null;
+
+  /** Panel sencillo: solo Hoy, Caja, Ventas, Productos y Ajustes. */
+  @Column({ name: 'simple_mode', type: 'boolean', default: true })
+  simpleMode: boolean;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

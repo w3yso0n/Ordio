@@ -10,7 +10,7 @@ import {
   UseGuards,
   Res,
 } from '@nestjs/common';
-import { upsertBranchSchema, upsertCategorySchema, upsertProductSchema, upsertUserSchema, upsertSupplySchema, upsertSupplyExpenseSchema, adminOpenCashSchema, closeCashSchema, cashMovementSchema, salesQuerySchema, zonedParts } from '@ordio/shared';
+import { upsertBranchSchema, upsertCategorySchema, upsertProductSchema, upsertUserSchema, upsertSupplySchema, upsertSupplyExpenseSchema, adminOpenCashSchema, openCashSchema, closeCashSchema, cashMovementSchema, salesQuerySchema, zonedParts } from '@ordio/shared';
 import { AdminService } from './admin.service';
 import { ReportsService } from './reports.service';
 import type { Response } from 'express';
@@ -231,6 +231,13 @@ export class AdminController {
   openCash(@AuthUser() auth: JwtPayload, @Body() body: unknown) {
     const dto = adminOpenCashSchema.parse(body);
     return this.cash.openForBranch(auth, dto.branchId, dto.openingAmountCents);
+  }
+
+  /** Corrige el fondo inicial del día abierto (por ejemplo, si la caja lo abrió sola en $0). */
+  @Post('cash/:id/opening')
+  setCashOpening(@AuthUser() auth: JwtPayload, @Param('id') id: string, @Body() body: unknown) {
+    const dto = openCashSchema.parse(body);
+    return this.cash.setOpeningAmount(auth, id, dto.openingAmountCents);
   }
 
   @Post('cash/:id/movements')

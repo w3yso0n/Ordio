@@ -1,0 +1,74 @@
+{
+  "name": "El Toldito",
+  "businessType": "mariscos",
+  "ownerName": "El Toldito",
+  "activationCode": "TOLDITO",
+  "address": "Incalpa No. 42 A, Manuel López Cotilla · Tel. 33 1017 3405 / 33 1195 5259",
+  "categories": [
+    {
+      "name": "Aguachile",
+      "products": [
+        { "name": "Aguachile 1 litro", "price": 180, "options": ["Verde", "Rojo", "Negro"] },
+        { "name": "Aguachile 1/2 litro", "price": 95, "options": ["Verde", "Rojo", "Negro"] },
+        { "name": "Tostada de aguachile", "price": 40, "options": ["Verde", "Rojo", "Negro"] },
+        { "name": "Tostitos de aguachile", "price": 65, "options": ["Verde", "Rojo", "Negro"] }
+      ]
+    },
+    {
+      "name": "Cóctel",
+      "products": [
+        { "name": "Cóctel de camarón", "price": 135 },
+        { "name": "Cóctel de pulpo", "price": 160 },
+        { "name": "Cóctel mixto", "price": 155 }
+      ]
+    },
+    {
+      "name": "Ceviche",
+      "products": [
+        { "name": "Ceviche de pescado 1 litro", "price": 140 },
+        { "name": "Ceviche de pescado 1/2 litro", "price": 75 },
+        { "name": "Tostada de ceviche de pescado", "price": 30 },
+        { "name": "Tostitos de ceviche de pescado", "price": 55 },
+        { "name": "Ceviche de camarón 1 litro", "price": 160 },
+        { "name": "Ceviche de camarón 1/2 litro", "price": 85 },
+        { "name": "Tostada de ceviche de camarón", "price": 35 },
+        { "name": "Tostitos de ceviche de camarón", "price": 60 }
+      ]
+    },
+    {
+      "name": "Platillos",
+      "products": [
+        {
+          "name": "Pescado (con ensalada y sopa de arroz)",
+          "price": 135,
+          "options": ["Empanizado", "Frito", "Empapelado"]
+        },
+        { "name": "Camarones empanizados (con ensalada y sopa de arroz)", "price": 135 }
+      ]
+    },
+    {
+      "name": "Tacos capeados",
+      "products": [
+        { "name": "Taco capeado de pescado", "price": 30 },
+        { "name": "Taco capeado de camarón", "price": 35 }
+      ]
+    },
+    {
+      "name": "Especiales",
+      "products": [
+        { "name": "Hamburguesa de camarón", "price": 110 },
+        { "name": "Hamburguesa de pescado empanizado", "price": 100 },
+        { "name": "Tiradito de atún en salsas negras", "price": 135 }
+      ]
+    },
+    {
+      "name": "Preparados",
+      "products": [{ "name": "Maruchan preparada", "price": 65 }]
+    },
+    {
+      "name": "Postres",
+      "products": [{ "name": "Dolce flan", "price": 35 }]
+    }
+  ],
+  "pinned": ["Aguachile 1/2 litro", "Cóctel de camarón", "Tostada de ceviche de pescado", "Taco capeado de pescado"]
+}

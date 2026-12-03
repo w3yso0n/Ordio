@@ -1,42 +1,49 @@
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { openCashDay } from '../lib/orders-api';
 import { isNetworkError } from '../lib/network';
 import { Button } from './button';
 import { Field } from './field';
+import { Sheet } from './kit';
 import { colors, space, type } from '../theme';
 
 type Props = {
   visible: boolean;
   onClose: () => void;
-  /** Se llama con el día ya abierto en el servidor. */
+  /** Se llama cuando el fondo quedó guardado en el servidor. */
   onOpened: () => void;
+  /** Fondo que ya tiene el día (para mostrarlo al corregir). */
+  currentCents?: number | null;
 };
 
 function parseCents(raw: string): number | null {
-  const clean = raw.replace(/[$\s]/g, '').replace(',', '.');
+  const clean = raw.replace(/[$\s,]/g, '');
   if (clean === '') return 0;
   if (!/^\d+(\.\d{0,2})?$/.test(clean)) return null;
   return Math.round(Number(clean) * 100);
 }
 
-export function OpenDayModal({ visible, onClose, onOpened }: Props) {
+/**
+ * Fondo de caja: con cuánto efectivo empezó el día. Es opcional; la venta nunca se frena
+ * por no capturarlo (el día se abre solo en $0 y aquí se corrige cuando quieran).
+ */
+export function OpenDayModal({ visible, onClose, onOpened, currentCents }: Props) {
   const [amount, setAmount] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (visible) {
-      setAmount('');
+      setAmount(currentCents ? String(currentCents / 100) : '');
       setError(undefined);
     }
-  }, [visible]);
+  }, [visible, currentCents]);
 
   async function submit() {
     if (busy) return;
     const cents = parseCents(amount);
     if (cents == null) {
-      setError('Escribe una cantidad válida, por ejemplo 500 o 500.50');
+      setError('Escribe solo números, por ejemplo 500 o 500.50');
       return;
     }
     setBusy(true);
@@ -47,8 +54,8 @@ export function OpenDayModal({ visible, onClose, onOpened }: Props) {
     } catch (err) {
       setError(
         isNetworkError(err)
-          ? 'Necesitas internet para abrir el día. Conéctate y vuelve a intentar.'
-          : (err as Error).message || 'No se pudo abrir el día.',
+          ? 'Sin internet no se puede guardar. Sigue vendiendo y captúralo cuando vuelva la red.'
+          : (err as Error).message || 'No se pudo guardar.',
       );
     } finally {
       setBusy(false);
@@ -56,49 +63,32 @@ export function OpenDayModal({ visible, onClose, onOpened }: Props) {
   }
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Pressable
-          style={{ flex: 1, backgroundColor: 'rgba(25,26,24,0.55)', justifyContent: 'flex-end' }}
-          onPress={busy ? undefined : onClose}
-        >
-          <Pressable
-            onPress={(event) => event.stopPropagation()}
-            style={{
-              backgroundColor: colors.background,
-              borderTopLeftRadius: 20,
-              borderTopRightRadius: 20,
-              padding: space[20],
-              paddingBottom: space[32],
-              gap: space[16],
-            }}
-          >
-            <View style={{ alignItems: 'center' }}>
-              <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border }} />
-            </View>
-            <View style={{ gap: space[4] }}>
-              <Text style={{ fontSize: type.title, fontWeight: '700', color: colors.textPrimary }}>Abrir el día</Text>
-              <Text style={{ fontSize: type.secondary, color: colors.textSecondary }}>
-                ¿Con cuánto efectivo empieza la caja hoy?
-              </Text>
-            </View>
-            <Field
-              label="Fondo inicial (MXN)"
-              value={amount}
-              onChangeText={setAmount}
-              placeholder="0.00"
-              keyboardType="decimal-pad"
-              autoFocus
-              returnKeyType="done"
-              onSubmitEditing={() => void submit()}
-              error={error}
-              editable={!busy}
-            />
-            <Button label={busy ? 'Abriendo…' : 'Abrir día'} onPress={() => void submit()} disabled={busy} />
-            <Button label="Cancelar" variant="ghost" onPress={onClose} disabled={busy} />
-          </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+    <Sheet visible={visible} onClose={onClose} dismissable={!busy}>
+      <View style={{ gap: space[4] }}>
+        <Text style={{ fontSize: type.heading, fontWeight: '800', color: colors.textPrimary }}>Fondo de caja</Text>
+        <Text style={{ fontSize: type.secondary, lineHeight: 20, color: colors.textSecondary }}>
+          ¿Con cuánto efectivo empezaste hoy? Es opcional: puedes seguir vendiendo y capturarlo después.
+        </Text>
+      </View>
+      <Field
+        label="Efectivo al empezar"
+        prefix="$"
+        value={amount}
+        onChangeText={setAmount}
+        placeholder="0"
+        keyboardType="decimal-pad"
+        inputMode="decimal"
+        autoFocus
+        returnKeyType="done"
+        onSubmitEditing={() => void submit()}
+        error={error}
+        editable={!busy}
+        big
+      />
+      <View style={{ gap: space[8] }}>
+        <Button label={busy ? 'Guardando…' : 'Guardar'} onPress={() => void submit()} disabled={busy} size="lg" />
+        <Button label="Ahora no" variant="ghost" onPress={onClose} disabled={busy} />
+      </View>
+    </Sheet>
   );
 }

@@ -1,15 +1,15 @@
 import type { KitchenTicketPayload, PrinterService, ReceiptPayload, PrintResult, PrinterStatus } from '@ordio/shared';
 import { encodeEscPosKitchen, encodeEscPosReceipt } from '@ordio/shared';
 import { isNativePrinterAvailable, printRawBytes } from './bluetooth';
-import { resolvePrinterAddress } from './printer-store';
+import { getPaperWidth, resolvePrinterAddress } from './printer-store';
 
 export class BluetoothPrinterService implements PrinterService {
   async printReceipt(payload: ReceiptPayload): Promise<PrintResult> {
-    return this.send(encodeEscPosReceipt(payload));
+    return this.send(encodeEscPosReceipt(payload, getPaperWidth()));
   }
 
   async printKitchenTicket(payload: KitchenTicketPayload): Promise<PrintResult> {
-    return this.send(encodeEscPosKitchen(payload));
+    return this.send(encodeEscPosKitchen(payload, getPaperWidth()));
   }
 
   async getStatus(): Promise<PrinterStatus> {

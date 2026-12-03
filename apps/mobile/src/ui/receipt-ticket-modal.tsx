@@ -1,6 +1,9 @@
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
-import type { ReceiptPayload } from '@ordio/shared';
+import { useState } from 'react';
+import { Text, View } from 'react-native';
+import { formatMxn, type ReceiptPayload } from '@ordio/shared';
+import { canShareTicket, shareReceipt } from '../lib/share-ticket';
 import { Button } from './button';
+import { Sheet } from './kit';
 import { ReceiptTicketSlip } from './receipt-ticket-slip';
 import { colors, space, type } from '../theme';
 
@@ -11,64 +14,60 @@ type Props = {
 };
 
 export function ReceiptTicketModal({ visible, payload, onClose }: Props) {
+  const [shareNote, setShareNote] = useState('');
   if (!payload) return null;
 
+  async function share() {
+    if (!payload) return;
+    try {
+      const result = await shareReceipt(payload);
+      setShareNote(result === 'copied' ? 'Ticket copiado. Pégalo en WhatsApp o mensaje.' : '');
+    } catch {
+      setShareNote('No se pudo compartir en este teléfono.');
+    }
+  }
+
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable
-        style={{ flex: 1, backgroundColor: 'rgba(25,26,24,0.55)', justifyContent: 'flex-end' }}
-        onPress={onClose}
-      >
-        <Pressable
-          onPress={(event) => event.stopPropagation()}
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      scroll
+      footer={
+        <View style={{ gap: space[8] }}>
+          <Button label="Listo, nueva venta" onPress={onClose} size="lg" />
+          {canShareTicket() ? (
+            <Button label="Compartir ticket" variant="secondary" onPress={() => void share()} />
+          ) : null}
+          {shareNote ? (
+            <Text style={{ fontSize: type.meta, color: colors.textSecondary, textAlign: 'center' }}>{shareNote}</Text>
+          ) : null}
+        </View>
+      }
+    >
+      <View style={{ alignItems: 'center', gap: space[6] }}>
+        <View
           style={{
-            maxHeight: '88%',
-            backgroundColor: colors.background,
-            borderTopLeftRadius: 20,
-            borderTopRightRadius: 20,
-            paddingTop: space[12],
-            paddingBottom: space[24],
+            width: 52,
+            height: 52,
+            borderRadius: 26,
+            backgroundColor: colors.successMuted,
+            alignItems: 'center',
+            justifyContent: 'center',
           }}
         >
-          <View style={{ alignItems: 'center', marginBottom: space[12] }}>
-            <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border }} />
-          </View>
+          <Text style={{ fontSize: 26, color: colors.success, fontWeight: '800' }}>✓</Text>
+        </View>
+        <Text style={{ fontSize: type.heading, fontWeight: '800', color: colors.textPrimary, textAlign: 'center' }}>
+          Cobrado {formatMxn(payload.totalCents)}
+        </Text>
+        <Text style={{ fontSize: type.secondary, color: colors.textSecondary, textAlign: 'center' }}>
+          {payload.paymentMethod === 'cash' ? 'Efectivo' : 'Transferencia'}
+          {payload.dailyNumber != null ? ` · Cuenta #${payload.dailyNumber}` : ''}
+        </Text>
+      </View>
 
-          <Text
-            style={{
-              fontSize: type.title,
-              fontWeight: '700',
-              color: colors.textPrimary,
-              textAlign: 'center',
-              marginBottom: space[4],
-            }}
-          >
-            Ticket de cuenta
-          </Text>
-          <Text
-            style={{
-              fontSize: type.secondary,
-              color: colors.textSecondary,
-              textAlign: 'center',
-              marginBottom: space[16],
-              paddingHorizontal: space[24],
-            }}
-          >
-            Este es el ticket que se entrega al cliente, con precios y total.
-          </Text>
+      <ReceiptTicketSlip payload={payload} />
 
-          <ScrollView
-            contentContainerStyle={{ paddingHorizontal: space[16], paddingBottom: space[16] }}
-            showsVerticalScrollIndicator={false}
-          >
-            <ReceiptTicketSlip payload={payload} />
-          </ScrollView>
-
-          <View style={{ paddingHorizontal: space[16], marginTop: space[8] }}>
-            <Button label="Listo" onPress={onClose} />
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+    </Sheet>
   );
 }

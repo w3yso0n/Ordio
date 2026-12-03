@@ -1,3 +1,4 @@
+import type { PaperWidth } from '@ordio/shared';
 import { kvGet, kvSet } from '../lib/kv';
 
 export type PrinterTransport = 'bt' | 'ble' | 'dual' | 'unknown';
@@ -61,4 +62,15 @@ export function resolvePrinterAddress(): string | null {
   const env = process.env.EXPO_PUBLIC_PRINTER_ADDRESS?.trim();
   if (env) return normalizePrinterAddress(env);
   return null;
+}
+
+const PAPER_KEY = 'printer.paper';
+
+/** Ancho del papel de la térmica (58 u 80 mm). Se guarda aparte para no perderlo al cambiar de impresora. */
+export function getPaperWidth(): PaperWidth {
+  return kvGet(PAPER_KEY) === '58' ? 58 : 80;
+}
+
+export function setPaperWidth(paper: PaperWidth) {
+  kvSet(PAPER_KEY, String(paper));
 }

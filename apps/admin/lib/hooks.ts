@@ -5,7 +5,18 @@ import { api } from './api';
 
 export type Branch = { id: string; name: string };
 export type PanelRole = 'owner' | 'admin' | 'manager';
-export type Me = { userId: string; displayName: string; role: PanelRole; branchId: string | null };
+export type Organization = { id: string; name: string; businessType: string | null; simpleMode: boolean };
+export type Me = {
+  userId: string;
+  displayName: string;
+  role: PanelRole;
+  branchId: string | null;
+  organization: Organization | null;
+  /** Sucursales del negocio: con una sola se esconden los selectores de sucursal. */
+  branchCount: number;
+  /** Puede dar de alta negocios nuevos (PLATFORM_ADMIN_EMAILS en el servidor). */
+  isPlatformAdmin: boolean;
+};
 
 let meRequest: Promise<Me> | null = null;
 
@@ -17,6 +28,9 @@ export function fetchMe(): Promise<Me> {
       displayName: data.user?.displayName ?? '',
       role: (data.user?.role ?? data.payload?.role) as PanelRole,
       branchId: data.user?.role === 'manager' ? (data.user?.branchId ?? null) : null,
+      organization: data.organization ?? null,
+      branchCount: Number(data.branchCount ?? 1),
+      isPlatformAdmin: Boolean(data.isPlatformAdmin),
     }))
     .catch((err) => {
       meRequest = null;
@@ -37,6 +51,17 @@ export function useMe() {
     };
   }, []);
   return me;
+}
+
+/** Olvida los datos guardados (por ejemplo, después de cambiar los ajustes). */
+export function refreshMe() {
+  meRequest = null;
+  return fetchMe();
+}
+
+/** Modo sencillo: menos menús para quien solo quiere vender y ver el día. */
+export function isSimple(me: Me | null) {
+  return me?.organization?.simpleMode ?? false;
 }
 
 /** Ve toda la empresa (dueño o admin) o solo una sucursal (encargado). */

@@ -8,7 +8,22 @@ import { useBranches } from '@/lib/hooks';
 import { Alert, Button, EmptyState, Field, Input, PageHeader, Panel, Select, TableScroll, LoadError } from '@/components/ui';
 
 type Category = { id: string; name: string };
-type Product = { id: string; name: string; priceCents: number; categoryId: string; isPinned?: boolean };
+type Product = {
+  id: string;
+  name: string;
+  priceCents: number;
+  categoryId: string;
+  isPinned?: boolean;
+  options?: string[] | null;
+};
+
+/** "Verde, Rojo, Negro" → ['Verde', 'Rojo', 'Negro'] (vacío = sin opciones). */
+function parseOptions(text: string) {
+  return text
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+}
 
 export default function ProductsPage() {
   const { branches, branchId, setBranchId, error: branchesError } = useBranches();
@@ -19,6 +34,7 @@ export default function ProductsPage() {
   const [price, setPrice] = useState('35');
   const [categoryId, setCategoryId] = useState('');
   const [isPinned, setIsPinned] = useState(false);
+  const [optionsText, setOptionsText] = useState('');
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [categoryName, setCategoryName] = useState('');
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
@@ -66,7 +82,8 @@ export default function ProductsPage() {
       return;
     }
     try {
-      const body = { categoryId, name, priceCents, isPinned };
+      const options = parseOptions(optionsText);
+      const body = { categoryId, name, priceCents, isPinned, options: options.length ? options : null };
       if (editingProductId) {
         await api(`/admin/products/${editingProductId}?branchId=${branchId}`, {
           method: 'PUT',
@@ -80,6 +97,7 @@ export default function ProductsPage() {
       }
       setName('');
       setPrice('35');
+      setOptionsText('');
       setEditingProductId(null);
       setIsPinned(false);
       await load(branchId);
@@ -144,19 +162,21 @@ export default function ProductsPage() {
     <div>
       <PageHeader
         title="Productos"
-        description="Elige sucursal, arma categorías y el catálogo. Marca Frecuente para que salga primero en la caja."
+        description="Arma categorías y el catálogo. Marca Frecuente para que salga primero en la caja."
       />
       {loadError || branchesError ? <LoadError message={loadError || branchesError} /> : null}
-      <Field label="Sucursal">
-        <Select value={branchId} onChange={(e) => onBranchChange(e.target.value)}>
-          {branches.length === 0 ? <option value="">Sin sucursales — créalas en Sucursales</option> : null}
-          {branches.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
-            </option>
-          ))}
-        </Select>
-      </Field>
+      {branches.length > 1 ? (
+        <Field label="Sucursal">
+          <Select value={branchId} onChange={(e) => onBranchChange(e.target.value)}>
+            {branches.length === 0 ? <option value="">Sin sucursales — créalas en Sucursales</option> : null}
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      ) : null}
 
       <h2 className="mt-8 mb-3 text-sm font-semibold uppercase tracking-wider text-muted">Categorías</h2>
       <form onSubmit={saveCategory} className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
@@ -227,6 +247,18 @@ export default function ProductsPage() {
         <Field label="Precio">
           <Input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" />
         </Field>
+        <div className="sm:order-last sm:col-span-5">
+          <Field label="Opciones a elegir (opcional, separadas por coma)">
+            <Input
+              placeholder="Ej. Verde, Rojo, Negro"
+              value={optionsText}
+              onChange={(e) => setOptionsText(e.target.value)}
+            />
+          </Field>
+          <p className="mt-1 text-xs text-muted">
+            En la caja, al tocar el producto pregunta cuál y lo pone en la comanda y el ticket.
+          </p>
+        </div>
         <label className="flex items-center gap-2 pb-2 text-sm font-medium text-muted sm:pb-0 sm:self-end sm:h-10">
           <input
             type="checkbox"
@@ -249,6 +281,7 @@ export default function ProductsPage() {
                 setName('');
                 setPrice('35');
                 setIsPinned(false);
+                setOptionsText('');
               }}
             >
               Cancelar
@@ -277,7 +310,12 @@ export default function ProductsPage() {
             <tbody>
               {products.map((p) => (
                 <tr key={p.id} className="border-t border-border">
-                  <td className="px-4 py-3 font-medium">{p.name}</td>
+                  <td className="px-4 py-3 font-medium">
+                    {p.name}
+                    {p.options?.length ? (
+                      <div className="text-xs font-normal text-muted">{p.options.join(' · ')}</div>
+                    ) : null}
+                  </td>
                   <td className="px-4 py-3 text-muted">{categories.find((c) => c.id === p.categoryId)?.name ?? '—'}</td>
                   <td className="px-4 py-3 text-right tabular">{mxn(p.priceCents)}</td>
                   <td className="px-4 py-3">
@@ -317,6 +355,7 @@ export default function ProductsPage() {
                         setPrice(centsToInput(p.priceCents));
                         setCategoryId(p.categoryId);
                         setIsPinned(Boolean(p.isPinned));
+                        setOptionsText((p.options ?? []).join(', '));
                       }}
                     >
                       Editar

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <!-- viewport-fit=cover: la app usa toda la pantalla del iPhone y respeta el notch con safe-area.
+         maximum-scale=1 evita que Safari haga zoom al tocar un campo o al tocar dos veces un producto. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, shrink-to-fit=no"
+    />
+    <title>Ordio Caja</title>
+
+    <!-- Instalable en iPhone: Compartir → Añadir a pantalla de inicio -->
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Ordio" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="apple-touch-icon" href="/icons/icon-180.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+
+    <style id="expo-reset">
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        overflow: hidden;
+        margin: 0;
+        background: #f6f5f1;
+        /* Que el iPhone no "rebote" ni recargue al jalar la pantalla. */
+        overscroll-behavior: none;
+        -webkit-text-size-adjust: 100%;
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+      /* Se siente como app: sin destello gris al tocar, sin menú de copiar al mantener
+         presionado un producto, y sin el retraso de doble toque. */
+      * {
+        -webkit-tap-highlight-color: transparent;
+      }
+      body,
+      #root {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: manipulation;
+      }
+      input,
+      textarea {
+        -webkit-user-select: text;
+        user-select: text;
+      }
+
+      /* Pantalla de carga mientras llega el JavaScript. React la reemplaza al arrancar. */
+      .boot {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+      }
+      .boot img {
+        width: 72px;
+        height: 72px;
+        border-radius: 18px;
+        box-shadow: 0 8px 24px rgba(241, 90, 41, 0.25);
+      }
+      .boot span {
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        color: #8b8c86;
+      }
+    </style>
+  </head>
+
+  <body>
+    <noscript>Ordio necesita JavaScript activado.</noscript>
+    <div id="root">
+      <div class="boot">
+        <img src="/icons/icon-180.png" alt="" />
+        <span>ORDIO</span>
+      </div>
+    </div>
+  </body>
+</html>

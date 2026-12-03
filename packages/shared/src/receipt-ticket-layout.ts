@@ -2,6 +2,14 @@ import { formatMxn } from './money';
 
 export const RECEIPT_SLIP_CHARS = 48;
 
+/** Ancho del papel de la térmica. 80 mm ≈ 48 caracteres (Font A); 58 mm ≈ 32. */
+export type PaperWidth = 58 | 80;
+export const PAPER_WIDTHS: PaperWidth[] = [58, 80];
+
+export function paperChars(paper: PaperWidth = 80): number {
+  return paper === 58 ? 32 : 48;
+}
+
 export type ReceiptSlipBlock =
   | { type: 'title'; text: string }
   | { type: 'number'; text: string }
@@ -33,8 +41,8 @@ export type ReceiptSlipInput = {
   paymentAmountCents: number;
 };
 
-function ruleLine(): string {
-  return '-'.repeat(RECEIPT_SLIP_CHARS);
+function ruleLine(chars = RECEIPT_SLIP_CHARS): string {
+  return '-'.repeat(chars);
 }
 
 function centerText(text: string, width: number): string {
@@ -48,9 +56,9 @@ function moneyLine(left: string, right: string, width = RECEIPT_SLIP_CHARS): str
   return `${left}${' '.repeat(gap)}${right}`.slice(0, width);
 }
 
-function wrapName(qty: number, name: string): string[] {
+function wrapName(qty: number, name: string, chars = RECEIPT_SLIP_CHARS): string[] {
   const head = `${qty}  `;
-  const width = RECEIPT_SLIP_CHARS - head.length;
+  const width = chars - head.length;
   const words = name.trim().toUpperCase().split(/\s+/);
   const lines: string[] = [];
   let current = '';
@@ -70,7 +78,8 @@ function payLabel(method: 'cash' | 'transfer') {
   return method === 'cash' ? 'Efectivo' : 'Transferencia';
 }
 
-export function buildReceiptSlip(payload: ReceiptSlipInput): ReceiptSlipBlock[] {
+export function buildReceiptSlip(payload: ReceiptSlipInput, paper: PaperWidth = 80): ReceiptSlipBlock[] {
+  const chars = paperChars(paper);
   const items = payload.items.filter((item) => item.qty > 0);
   const when = new Date(payload.createdAtIso).toLocaleString('es-MX', {
     day: '2-digit',
@@ -81,7 +90,8 @@ export function buildReceiptSlip(payload: ReceiptSlipInput): ReceiptSlipBlock[] 
   });
   const blocks: ReceiptSlipBlock[] = [
     { type: 'title', text: payload.organizationName.toUpperCase() },
-    { type: 'meta', text: payload.branchName },
+    // Negocio de una sola sucursal: no se repite el nombre.
+    ...(payload.branchName ? [{ type: 'meta' as const, text: payload.branchName }] : []),
     { type: 'title', text: 'CUENTA' },
   ];
   if (payload.dailyNumber != null) {
@@ -94,7 +104,7 @@ export function buildReceiptSlip(payload: ReceiptSlipInput): ReceiptSlipBlock[] 
   blocks.push({ type: 'rule' });
 
   for (const item of items) {
-    const names = wrapName(item.qty, item.name);
+    const names = wrapName(item.qty, item.name, chars);
     for (const row of names) blocks.push({ type: 'itemName', text: row });
     blocks.push({
       type: 'itemPrice',
@@ -104,10 +114,10 @@ export function buildReceiptSlip(payload: ReceiptSlipInput): ReceiptSlipBlock[] 
   }
 
   blocks.push({ type: 'rule' });
-  blocks.push({ type: 'total', text: moneyLine('TOTAL', formatMxn(payload.totalCents)) });
+  blocks.push({ type: 'total', text: moneyLine('TOTAL', formatMxn(payload.totalCents), chars) });
   blocks.push({
     type: 'pay',
-    text: moneyLine(payLabel(payload.paymentMethod), formatMxn(payload.paymentAmountCents)),
+    text: moneyLine(payLabel(payload.paymentMethod), formatMxn(payload.paymentAmountCents), chars),
   });
   if (payload.cashierName) {
     blocks.push({ type: 'meta', text: `Cajero: ${payload.cashierName}` });
@@ -117,25 +127,26 @@ export function buildReceiptSlip(payload: ReceiptSlipInput): ReceiptSlipBlock[] 
   return blocks;
 }
 
-export function receiptSlipPlainLines(payload: ReceiptSlipInput): string[] {
+export function receiptSlipPlainLines(payload: ReceiptSlipInput, paper: PaperWidth = 80): string[] {
+  const chars = paperChars(paper);
   const out: string[] = [];
-  for (const block of buildReceiptSlip(payload)) {
+  for (const block of buildReceiptSlip(payload, paper)) {
     switch (block.type) {
       case 'title':
       case 'number':
       case 'banner':
       case 'meta':
       case 'footer':
-        out.push(centerText(block.text, RECEIPT_SLIP_CHARS));
+        out.push(centerText(block.text, chars));
         break;
       case 'rule':
-        out.push(ruleLine());
+        out.push(ruleLine(chars));
         break;
       case 'itemName':
         out.push(block.text);
         break;
       case 'itemPrice':
-        out.push(moneyLine(block.left, block.right));
+        out.push(moneyLine(block.left, block.right, chars));
         break;
       case 'total':
       case 'pay':

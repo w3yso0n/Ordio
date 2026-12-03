@@ -1,4 +1,4 @@
-import { randomUUID } from 'expo-crypto';
+import { randomUUID } from './uuid';
 import { recalculateOrderTotals, type OrderItemInput } from '@ordio/shared';
 
 export type LocalOrderItem = OrderItemInput & { lineTotalCents: number; sentQty: number };
@@ -64,7 +64,10 @@ export function addItem(
   order: LocalOrder,
   product: { id: string; name: string; priceCents: number },
 ): LocalOrder {
-  const existing = order.items.find((item) => item.productId === product.id && !item.note);
+  // Misma opción (Aguachile · Verde) se suma; otra opción va en su propia línea.
+  const existing = order.items.find(
+    (item) => item.productId === product.id && item.nameSnapshot === product.name && !item.note,
+  );
   const items = existing
     ? order.items.map((item) =>
         item.id === existing.id ? { ...item, qty: item.qty + 1 } : item,

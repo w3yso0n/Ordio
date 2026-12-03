@@ -4,23 +4,41 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { getToken, goToLogin } from '@/lib/api';
-import { isCompanyWide, useMe, type Me } from '@/lib/hooks';
+import { ModeSwitch, useSellMode } from '@/components/mode-switch';
+import { isCompanyWide, isSimple, useMe, type Me } from '@/lib/hooks';
 
-/** `company`: solo dueño y admin (administran toda la empresa). El encargado no los ve. */
-const links = [
-  { href: '/dashboard', label: 'Dashboard' },
-  { href: '/cash', label: 'Caja' },
-  { href: '/sales', label: 'Ventas' },
+type NavLink = {
+  href: string;
+  label: string;
+  /** Solo dueño y admin (administran toda la empresa). El encargado no los ve. */
+  company?: boolean;
+  /** Se ve también en modo sencillo. */
+  simple?: boolean;
+  /** Solo para quien administra la plataforma (alta de negocios). */
+  platform?: boolean;
+};
+
+const links: NavLink[] = [
+  { href: '/dashboard', label: 'Hoy', simple: true },
+  { href: '/cash', label: 'Caja', simple: true },
+  { href: '/sales', label: 'Ventas', simple: true },
   { href: '/orders', label: 'Pedidos' },
+  { href: '/products', label: 'Productos', company: true, simple: true },
   { href: '/branches', label: 'Sucursales', company: true },
-  { href: '/products', label: 'Productos', company: true },
   { href: '/supplies', label: 'Suministros', company: true },
   { href: '/users', label: 'Usuarios', company: true },
+  { href: '/settings', label: 'Ajustes', simple: true },
+  { href: '/platform', label: 'Negocios', platform: true },
 ];
 
 function visibleLinks(me: Me | null) {
   // Mientras carga se muestran solo las comunes, para no enseñar de más al encargado.
-  return links.filter((link) => !link.company || isCompanyWide(me));
+  const simple = isSimple(me);
+  return links.filter((link) => {
+    if (link.platform) return Boolean(me?.isPlatformAdmin);
+    if (link.company && !isCompanyWide(me)) return false;
+    return !simple || link.simple;
+  });
 }
 
 function roleText(me: Me | null) {
@@ -100,6 +118,7 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
   const [menuOpen, setMenuOpen] = useState(false);
   const current = links.find((link) => link.href === pathname)?.label ?? 'Administración';
   const moreActive = !tabLinks.some((link) => link.href === pathname);
+  const sell = useSellMode();
 
   useEffect(() => {
     if (!getToken()) goToLogin();
@@ -124,8 +143,16 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
       <aside className="hidden w-56 shrink-0 flex-col border-r border-border bg-surface px-4 py-6 md:flex">
         <div className="mb-8 px-2">
           <div className="text-[11px] font-bold tracking-[0.18em] text-brand">ORDIO</div>
-          <div className="mt-1 text-sm text-muted">Administración</div>
+          <div className="mt-1 truncate text-base font-semibold text-foreground">
+            {me?.organization?.name ?? 'Administración'}
+          </div>
+          {isSimple(me) ? <div className="text-xs text-muted">Modo sencillo</div> : null}
         </div>
+        {sell.available ? (
+          <div className="mb-6">
+            <ModeSwitch onSell={() => void sell.start()} busy={sell.busy} />
+          </div>
+        ) : null}
         <NavLinks pathname={pathname} me={me} />
         <SignOutButton me={me} />
       </aside>
@@ -135,18 +162,31 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
           <div className="text-[10px] font-bold tracking-[0.18em] text-brand">ORDIO</div>
           <div className="truncate text-base font-semibold">{current}</div>
         </div>
-        <button
-          type="button"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] border border-border text-foreground"
-          aria-label="Abrir menú"
-          onClick={() => setMenuOpen(true)}
-        >
-          <span className="flex flex-col gap-1.5" aria-hidden="true">
-            <span className="block h-0.5 w-5 rounded-full bg-foreground" />
-            <span className="block h-0.5 w-5 rounded-full bg-foreground" />
-            <span className="block h-0.5 w-5 rounded-full bg-foreground" />
-          </span>
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {sell.available ? (
+            <button
+              type="button"
+              onClick={() => void sell.start()}
+              disabled={sell.busy}
+              className="inline-flex h-11 items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {sell.busy ? 'Abriendo…' : 'Vender'}
+              <span aria-hidden="true">›</span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] border border-border text-foreground"
+            aria-label="Abrir menú"
+            onClick={() => setMenuOpen(true)}
+          >
+            <span className="flex flex-col gap-1.5" aria-hidden="true">
+              <span className="block h-0.5 w-5 rounded-full bg-foreground" />
+              <span className="block h-0.5 w-5 rounded-full bg-foreground" />
+              <span className="block h-0.5 w-5 rounded-full bg-foreground" />
+            </span>
+          </button>
+        </div>
       </header>
 
       {menuOpen ? (
@@ -161,7 +201,7 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
             <div className="mb-6 flex items-center justify-between px-2">
               <div>
                 <div className="text-[11px] font-bold tracking-[0.18em] text-brand">ORDIO</div>
-                <div className="mt-1 text-sm text-muted">Menú</div>
+                <div className="mt-1 truncate text-sm text-muted">{me?.organization?.name ?? 'Menú'}</div>
               </div>
               <button
                 type="button"
@@ -172,6 +212,11 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
                 ✕
               </button>
             </div>
+            {sell.available ? (
+              <div className="mb-5">
+                <ModeSwitch onSell={() => void sell.start()} busy={sell.busy} />
+              </div>
+            ) : null}
             <NavLinks pathname={pathname} me={me} onNavigate={() => setMenuOpen(false)} />
             <SignOutButton me={me} />
           </div>
@@ -181,6 +226,7 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
       <main className="w-full min-w-0 flex-1 p-4 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:max-w-6xl md:p-8">
         {children}
       </main>
+      {sell.picker}
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         <div className="grid grid-cols-4">

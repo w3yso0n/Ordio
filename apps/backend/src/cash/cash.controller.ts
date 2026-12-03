@@ -22,6 +22,13 @@ export class CashController {
     return this.cash.openFromDevice(auth, dto.openingAmountCents);
   }
 
+  /** La caja corrige con cuánto efectivo empezó el día (lo abre si aún no estaba). */
+  @Post('current/opening')
+  setOpening(@AuthUser() auth: JwtPayload, @Body() body: unknown) {
+    const dto = openCashSchema.parse(body);
+    return this.cash.setOpeningAmount(auth, null, dto.openingAmountCents);
+  }
+
   @Post(':id/movements')
   movement(@Param('id') id: string, @AuthUser() auth: JwtPayload, @Body() body: unknown) {
     const dto = cashMovementSchema.parse(body);

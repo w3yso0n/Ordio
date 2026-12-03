@@ -26,6 +26,7 @@ import {
 import { getTenantManager } from '../tenant/tenant-context';
 import { JwtPayload } from '../auth/auth.types';
 import { EventsGateway } from '../events/events.gateway';
+import { CashService } from '../cash/cash.service';
 
 type UpsertBody = {
   branchId: string;
@@ -46,7 +47,10 @@ type UpsertBody = {
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly events: EventsGateway) {}
+  constructor(
+    private readonly events: EventsGateway,
+    private readonly cash: CashService,
+  ) {}
 
   async listOpen(auth: JwtPayload) {
     this.requireDevice(auth);
@@ -226,7 +230,7 @@ export class OrdersService {
 
   async pay(
     id: string,
-    body: { method: 'cash' | 'transfer'; amountCents: number; cashRegisterSessionId: string },
+    body: { method: 'cash' | 'transfer'; amountCents: number; cashRegisterSessionId?: string | null },
     auth: JwtPayload,
   ) {
     this.requireDevice(auth);
@@ -440,8 +444,9 @@ export class OrdersService {
     const open = await manager.findOne(CashRegisterSession, {
       where: { status: 'open', branchId: auth.branchId },
     });
-    if (!open) throw new BadRequestException('Hoy no hay caja abierta. Abre el día para enviar a cocina o cobrar.');
-    return open;
+    if (open) return open;
+    // Nadie abrió el día: se abre solo (fondo $0) para no frenar la venta. El fondo se captura después.
+    return this.cash.ensureOpenForSale(auth);
   }
 
   private async loadOrder(id: string) {

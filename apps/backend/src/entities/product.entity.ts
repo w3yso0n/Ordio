@@ -24,6 +24,10 @@ export class Product extends TenantEntity {
   @Column({ name: 'sort_order', type: 'int', default: 0 })
   sortOrder: number;
 
+  /** Opciones a elegir al venderlo (ej. Verde, Rojo, Negro). Null o vacío: se agrega directo. */
+  @Column({ type: 'jsonb', nullable: true })
+  options: string[] | null;
+
   @Column({ name: 'is_pinned', default: false })
   isPinned: boolean;
 

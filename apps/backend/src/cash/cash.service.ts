@@ -53,6 +53,8 @@ export class CashService {
     if (!auth.userId) throw new ForbiddenException('Admin token required');
     await this.checkBranch(auth, branchId);
     const existing = await this.openByBranch(branchId);
+    // Si la caja ya abrió el día sola al vender, "abrir" solo captura el fondo real.
+    if (existing?.openedAutomatically) return this.applyOpeningAmount(existing, openingAmountCents);
     if (existing) throw new ConflictException('Esta sucursal ya tiene el día abierto');
     const manager = getTenantManager();
     const session = await manager.save(
@@ -75,8 +77,58 @@ export class CashService {
       throw new ForbiddenException('Entra con tu PIN para abrir el día');
     }
     const existing = await this.openByBranch(auth.branchId);
+    if (existing?.openedAutomatically) return this.applyOpeningAmount(existing, openingAmountCents);
     if (existing) return existing;
     return this.openForBranch(auth, auth.branchId, openingAmountCents);
+  }
+
+  /**
+   * Corrige el fondo inicial del día abierto (se equivocaron o el día se abrió solo en $0).
+   * Panel: cualquier día abierto de sus sucursales. Caja: el día de su sucursal.
+   */
+  async setOpeningAmount(auth: JwtPayload, sessionId: string | null, openingAmountCents: number) {
+    let session: CashRegisterSession | null;
+    if (sessionId) {
+      session = await this.requireOpen(sessionId);
+    } else {
+      if (!auth.branchId) throw new ForbiddenException('Device token required');
+      session = await this.openByBranch(auth.branchId);
+      if (!session) return this.openFromDevice(auth, openingAmountCents);
+    }
+    await this.checkBranch(auth, session.branchId);
+    return this.applyOpeningAmount(session, openingAmountCents);
+  }
+
+  private async applyOpeningAmount(session: CashRegisterSession, openingAmountCents: number) {
+    session.openingAmountCents = openingAmountCents;
+    session.openedAutomatically = false;
+    await getTenantManager().save(session);
+    this.events.emitCashChanged(session.branchId);
+    return session;
+  }
+
+  /**
+   * Devuelve el día abierto de la sucursal; si no hay, lo abre en ese momento con fondo $0.
+   * Así nunca se bloquea una venta por no haber abierto caja. Es seguro con dos cajas a la vez:
+   * el índice único (un día abierto por sucursal) hace que la segunda reutilice el de la primera.
+   */
+  async ensureOpenForSale(auth: JwtPayload): Promise<CashRegisterSession> {
+    if (!auth.branchId || !auth.userId) throw new ForbiddenException('Device token required');
+    const existing = await this.openByBranch(auth.branchId);
+    if (existing) return existing;
+    const manager = getTenantManager();
+    const rows = (await manager.query(
+      `INSERT INTO cash_register_sessions
+         (organization_id, branch_id, device_id, opened_by_user_id, status, opening_amount_cents, opened_automatically, opened_at)
+       VALUES ($1, $2, $3, $4, 'open', 0, true, now())
+       ON CONFLICT (branch_id) WHERE status = 'open' DO NOTHING
+       RETURNING id`,
+      [auth.organizationId, auth.branchId, auth.deviceId ?? null, auth.userId],
+    )) as Array<{ id: string }>;
+    const session = await this.openByBranch(auth.branchId);
+    if (!session) throw new ConflictException('No se pudo abrir el día. Reintenta.');
+    if (rows.length > 0) this.events.emitCashChanged(auth.branchId);
+    return session;
   }
 
   async addMovement(

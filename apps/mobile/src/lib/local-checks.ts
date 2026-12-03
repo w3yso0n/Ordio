@@ -17,6 +17,9 @@ export type DeviceContext = {
   branchId: string;
   deviceId?: string;
   branchName?: string;
+  businessName?: string;
+  /** Código con el que se vinculó (para saber si un enlace del panel es de otra sucursal). */
+  activationCode?: string;
   cashierUserId?: string;
   cashierName?: string;
 };
