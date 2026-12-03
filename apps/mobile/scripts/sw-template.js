@@ -1,5 +1,6 @@
 /* Service worker de Ordio Caja (web). Lo genera scripts/build-web.js; no editar en dist-web/. */
 const VERSION = '__VERSION__';
+const BASE = '__BASE__';
 const PRECACHE = __PRECACHE__;
 const CACHE = `ordio-caja-${VERSION}`;
 const NAV_TIMEOUT_MS = 3500;
@@ -44,12 +45,12 @@ async function handleNavigation(request) {
   try {
     const response = await withTimeout(fetch(request), NAV_TIMEOUT_MS);
     if (response && response.ok) {
-      cache.put('/index.html', response.clone());
+      cache.put(BASE + '/index.html', response.clone());
       return response;
     }
     throw new Error('bad response');
   } catch {
-    return (await cache.match('/index.html')) || (await cache.match('/')) || Response.error();
+    return (await cache.match(BASE + '/index.html')) || (await cache.match(BASE + '/')) || Response.error();
   }
 }
 

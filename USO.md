@@ -131,14 +131,10 @@ PUT/DELETE /api/admin/users/:id
 
 ## Caja en iPhone (web, sin App Store)
 
-La caja también se exporta como app web instalable:
+La caja web vive dentro del panel: **https://ordio.dogix.tech/caja**. Es la misma app que la de Android (mismo código, misma API): todo se sincroniza con el servidor y, sin internet, guarda las ventas en el equipo y las sube sola cuando vuelve la red.
 
-```
-cd apps/mobile
-EXPO_PUBLIC_API_URL=https://TU-API/api node scripts/build-web.js   # genera dist-web/
-```
-
-- Sube `dist-web/` a cualquier hosting estático con **HTTPS** (Vercel, Netlify, Cloudflare Pages). El script ya deja `vercel.json`, `_redirects` y `_headers` para que todas las rutas caigan en `index.html`.
+- Se construye sola al desplegar el panel: `pnpm --filter @ordio/admin build` corre `scripts/build-caja.mjs` (construye `apps/mobile` para web y la copia a `apps/admin/public/caja`). No hace falta otro recurso en Coolify ni otro dominio.
+- Si la caja no se puede construir, el panel se despliega igual y avisa en el log `[caja] AVISO`.
 - En el iPhone: abre la URL en **Safari → Compartir → Agregar a inicio**. Queda como app a pantalla completa.
 - Sin internet: abre igual (service worker), vende con el catálogo guardado y sube las ventas sola cuando vuelve la red.
 - Safari no tiene Bluetooth: no imprime en la térmica. En su lugar, el ticket se puede **Compartir** (WhatsApp, mensaje) o copiar.
@@ -150,7 +146,7 @@ Caja y panel son dos apps separadas para no mezclar tomar órdenes con administr
 
 - En el panel, botón **Vender ›** (arriba en el celular; selector **Administrar | Vender** en el menú). Abre la Caja ya vinculada al negocio, sin escribir el código. Con varias sucursales pregunta cuál.
 - En la Caja, **⋯ → Administrar el negocio** lleva al panel. El panel pide contraseña, así que un mesero no entra.
-- Para conectarlas: `NEXT_PUBLIC_CAJA_URL=https://url-de-la-caja` al compilar el panel y `EXPO_PUBLIC_ADMIN_URL=https://url-del-panel` al compilar la caja. Sin estas variables los botones no aparecen (en local se usan los puertos de desarrollo).
+- No usa variables: el panel abre `/caja` en su mismo dominio y la caja regresa al panel en `https://ordio.dogix.tech`. En desarrollo: `http://localhost:8081/caja` (Expo web).
 
 ## Productos con opciones
 

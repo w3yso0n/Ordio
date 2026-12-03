@@ -5,10 +5,11 @@ import { api } from '@/lib/api';
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api';
 
-/** Dirección de la Caja web. En producción: NEXT_PUBLIC_CAJA_URL. En desarrollo: Expo web local. */
-export const CAJA_URL =
-  process.env.NEXT_PUBLIC_CAJA_URL?.replace(/\/$/, '') ??
-  (/localhost|127\.0\.0\.1/.test(API) ? 'http://localhost:8081' : null);
+/**
+ * Dirección de la Caja web. En producción la sirve este mismo panel en /caja (scripts/build-caja.mjs).
+ * En desarrollo: Expo web local (`pnpm dev:mobile` → w).
+ */
+export const CAJA_URL = /localhost|127\.0\.0\.1/.test(API) ? 'http://localhost:8081/caja' : '/caja';
 
 type BranchCode = { id: string; name: string; activationCode: string | null };
 

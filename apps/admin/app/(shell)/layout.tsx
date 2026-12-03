@@ -143,7 +143,7 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
 
   return (
     <div className="min-h-dvh bg-background text-foreground md:flex">
-      <aside className="hidden w-56 shrink-0 flex-col border-r border-border bg-surface px-4 py-6 md:flex">
+      <aside className="hidden w-56 shrink-0 flex-col overflow-y-auto border-r border-border bg-surface px-4 py-6 md:sticky md:top-0 md:flex md:h-dvh">
         <div className="mb-8 px-2">
           <div className="text-[11px] font-bold tracking-[0.18em] text-brand">ORDIO</div>
           {me?.isPlatformAdmin ? (

@@ -4,8 +4,8 @@
  *
  *   pnpm build:web           → exporta a dist-web/ y genera dist-web/sw.js
  *
- * Sube el contenido de dist-web/ a cualquier hosting estático con HTTPS (Vercel, Netlify,
- * Cloudflare Pages, Nginx…). Todas las rutas deben responder con index.html (SPA).
+ * Se publica dentro del panel en la subruta de app.json (experiments.baseUrl, hoy /caja):
+ * `pnpm --filter @ordio/admin build` la construye y la copia a apps/admin/public/caja.
  */
 const { execSync } = require('child_process');
 const crypto = require('crypto');
@@ -18,6 +18,9 @@ const out = path.join(root, 'dist-web');
 // En Windows Metro falla si la letra de unidad viene en minúscula (c:\ vs C:\).
 const cwd = process.platform === 'win32' ? root.replace(/^[a-z]:/, (d) => d.toUpperCase()) : root;
 
+// Subruta donde se publica (app.json → experiments.baseUrl), ej. /caja en https://ordio.dogix.tech/caja.
+const BASE = String(require('../app.json').expo?.experiments?.baseUrl ?? '').replace(/\/$/, '');
+
 fs.rmSync(out, { recursive: true, force: true });
 execSync('npx expo export -p web --output-dir dist-web', { cwd, stdio: 'inherit', env: process.env });
 
@@ -26,6 +29,23 @@ function walk(dir) {
     const full = path.join(dir, entry.name);
     return entry.isDirectory() ? walk(full) : [full];
   });
+}
+
+// El index.html y el manifest de public/ usan rutas desde la raíz: se les antepone la subruta.
+if (BASE) {
+  const prefixed = new RegExp(`(href|src)="/(?!/)(?!${BASE.slice(1)}/)`, 'g');
+  for (const file of walk(out).filter((f) => f.endsWith('.html'))) {
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(prefixed, (_m, attr) => `${attr}="${BASE}/`));
+  }
+  const manifestPath = path.join(out, 'manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  manifest.start_url = `${BASE}/`;
+  manifest.scope = `${BASE}/`;
+  manifest.icons = (manifest.icons ?? []).map((icon) => ({
+    ...icon,
+    src: icon.src.startsWith('/') ? BASE + icon.src : icon.src,
+  }));
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 }
 
 const files = walk(out)
@@ -50,31 +70,8 @@ const version = hash.digest('hex').slice(0, 12);
 const template = fs.readFileSync(path.join(__dirname, 'sw-template.js'), 'utf8');
 const sw = template
   .replace('__VERSION__', version)
-  .replace('__PRECACHE__', JSON.stringify(['/', ...precache], null, 2));
+  .replace('__BASE__', BASE)
+  .replace('__PRECACHE__', JSON.stringify([`${BASE}/`, ...precache.map((url) => BASE + url)], null, 2));
 fs.writeFileSync(path.join(out, 'sw.js'), sw);
 
-// Configuración lista para Vercel / Netlify: toda ruta cae en index.html y sw.js nunca se cachea.
-fs.writeFileSync(
-  path.join(out, 'vercel.json'),
-  JSON.stringify(
-    {
-      rewrites: [{ source: '/((?!_expo|icons|assets|sw.js|manifest.json|favicon.ico).*)', destination: '/index.html' }],
-      headers: [
-        { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
-        { source: '/_expo/static/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
-      ],
-    },
-    null,
-    2,
-  ) + '\n',
-);
-fs.writeFileSync(
-  path.join(out, '_redirects'),
-  '/*    /index.html   200\n',
-);
-fs.writeFileSync(
-  path.join(out, '_headers'),
-  '/sw.js\n  Cache-Control: no-cache\n/_expo/static/*\n  Cache-Control: public, max-age=31536000, immutable\n',
-);
-
-console.log(`\n✓ Caja web lista en dist-web/ (service worker ${version}, ${precache.length} archivos para uso sin red)`);
+console.log(`\n✓ Caja web lista en dist-web/ para ${BASE || '/'} (service worker ${version}, ${precache.length} archivos para uso sin red)`);

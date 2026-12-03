@@ -33,7 +33,8 @@ export function setupWebApp() {
   const nav = globalThis.navigator;
   // Requiere HTTPS (o localhost). Por IP local (http://192.168…) la app funciona, pero no abre sin red.
   if (nav?.serviceWorker && globalThis.isSecureContext) {
-    nav.serviceWorker.register('/sw.js').catch(() => {
+    const base = process.env.EXPO_BASE_URL ?? '';
+    nav.serviceWorker.register(`${base}/sw.js`, { scope: `${base}/` }).catch(() => {
       /* Sin service worker la caja funciona igual, solo necesita red para abrir. */
     });
   }

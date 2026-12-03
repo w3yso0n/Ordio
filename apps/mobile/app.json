@@ -68,6 +68,7 @@
       ]
     ],
     "experiments": {
+      "baseUrl": "/caja",
       "typedRoutes": true,
       "reactCompiler": true
     },

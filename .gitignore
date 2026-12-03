@@ -10,3 +10,5 @@ coverage
 ordio
 ordio-backend
 ordio-frontend
+apps/admin/public/caja
+apps/mobile/dist-web
