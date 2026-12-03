@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { showBlocked } from '@/lib/blocked';
 import { Alert, Button, EmptyState, Field, Input, PageHeader, Panel, Select, LoadError } from '@/components/ui';
+import { askConfirm } from '@/components/confirm-dialog';
 
 type UserRole = 'owner' | 'admin' | 'manager' | 'cashier';
 type UserRow = {
@@ -160,11 +161,8 @@ export default function UsersPage() {
       );
       return;
     }
-    const message =
-      kind === 'platform'
-        ? `¿Borrar a ${u.displayName}? Ya no podrá entrar al panel web.`
-        : `¿Borrar a ${u.displayName}? Ya no podrá entrar a la caja.`;
-    if (!confirm(message)) return;
+    const message = kind === 'platform' ? 'Ya no podrá entrar al panel web.' : 'Ya no podrá entrar a la caja.';
+    if (!(await askConfirm({ title: `¿Borrar a ${u.displayName}?`, message: message, confirmLabel: 'Borrar', tone: 'danger' }))) return;
     setError('');
     try {
       await api(`/admin/users/${u.id}`, { method: 'DELETE' });

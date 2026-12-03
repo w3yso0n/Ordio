@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { centsToInput, mxn, pesosToCents } from '@/lib/format';
 import { showBlocked } from '@/lib/blocked';
 import { Alert, Button, EmptyState, Field, Input, PageHeader, Panel, Select, LoadError } from '@/components/ui';
+import { askConfirm } from '@/components/confirm-dialog';
 
 type SupplyRow = {
   id: string;
@@ -119,7 +120,7 @@ export default function SuppliesPage() {
   }
 
   async function removeSupply(row: SupplyRow) {
-    if (!confirm(`¿Borrar el suministro «${row.name}»?`)) return;
+    if (!(await askConfirm({ title: `¿Borrar el suministro «${row.name}»?`, message: undefined, confirmLabel: 'Borrar', tone: 'danger' }))) return;
     setError('');
     try {
       await api(`/admin/supplies/${row.id}`, { method: 'DELETE' });

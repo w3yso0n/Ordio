@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { Me } from '@/lib/hooks';
+import { showNotice } from '@/components/confirm-dialog';
 import { enterBusiness, listBusinesses, type Business } from '@/lib/platform';
 
 /** Negocios de la plataforma (solo si eres admin de plataforma). */
@@ -36,7 +37,7 @@ export function CompanySwitcher({ me, list }: { me: Me; list: Business[] | null 
           setBusy(true);
           void enterBusiness(e.target.value).catch((err: Error) => {
             setBusy(false);
-            alert(err.message);
+            void showNotice('No se pudo cambiar de empresa', err.message);
           });
         }}
       >

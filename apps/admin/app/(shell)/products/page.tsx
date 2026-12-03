@@ -6,6 +6,7 @@ import { showBlocked } from '@/lib/blocked';
 import { centsToInput, mxn, pesosToCents } from '@/lib/format';
 import { useBranches } from '@/lib/hooks';
 import { Alert, Button, EmptyState, Field, Input, PageHeader, Panel, Select, TableScroll, LoadError } from '@/components/ui';
+import { askConfirm } from '@/components/confirm-dialog';
 
 type Category = { id: string; name: string };
 type Product = {
@@ -149,7 +150,7 @@ export default function ProductsPage() {
       );
       return;
     }
-    if (!confirm(`¿Borrar la categoría «${c.name}»?`)) return;
+    if (!(await askConfirm({ title: `¿Borrar la categoría «${c.name}»?`, message: 'Ya no saldrá en la caja.', confirmLabel: 'Borrar', tone: 'danger' }))) return;
     setError('');
     try {
       await api(`/admin/categories/${c.id}`, { method: 'DELETE' });
@@ -160,7 +161,7 @@ export default function ProductsPage() {
   }
 
   async function removeProduct(p: Product) {
-    if (!confirm(`¿Borrar el producto «${p.name}»?`)) return;
+    if (!(await askConfirm({ title: `¿Borrar el producto «${p.name}»?`, message: 'Ya no saldrá en la caja. Las ventas pasadas se conservan.', confirmLabel: 'Borrar', tone: 'danger' }))) return;
     setError('');
     try {
       await api(`/admin/products/${p.id}`, { method: 'DELETE' });

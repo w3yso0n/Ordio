@@ -8,6 +8,7 @@ import { BranchSelect, useCashDay } from '@/lib/cash';
 import { centsToInput, dateTime, mxn, pesosToCents } from '@/lib/format';
 import { isCompanyWide, useMe } from '@/lib/hooks';
 import { Alert, Button, EmptyState, Field, Input, LoadError, Metric, PageHeader, Panel } from '@/components/ui';
+import { askConfirm } from '@/components/confirm-dialog';
 
 /** Caja: solo lo del día. Gastos y cortes anteriores viven en sus propias pantallas. */
 export default function CashPage() {
@@ -77,11 +78,15 @@ export default function CashPage() {
     }, true);
   }
 
-  function voidCheck(check: { id: string; dailyNumber: number | null; totalCents: number }) {
-    const label = `#${check.dailyNumber ?? '—'} de ${mxn(check.totalCents)}`;
-    if (!confirm(`¿Anular la cuenta ${label}?
-
-No se cobra y no cuenta como venta. Si ya estaba en cocina, sale una comanda de cancelación.`)) return;
+  async function voidCheck(check: { id: string; dailyNumber: number | null; totalCents: number }) {
+    const ok = await askConfirm({
+      title: `¿Anular la cuenta #${check.dailyNumber ?? '—'}?`,
+      message: `Total ${mxn(check.totalCents)}. No se cobra y no cuenta como venta. Si ya estaba en cocina, sale una comanda de cancelación.`,
+      confirmLabel: 'Anular cuenta',
+      cancelLabel: 'No anular',
+      tone: 'danger',
+    });
+    if (!ok) return;
     void run(() => api(`/admin/orders/${check.id}/void`, { method: 'POST' }));
   }
 
@@ -231,7 +236,7 @@ No se cobra y no cuenta como venta. Si ya estaba en cocina, sale una comanda de 
                     <span className="flex items-center gap-2">
                       <span className="tabular">{mxn(check.totalCents)}</span>
                       {canVoid ? (
-                        <Button type="button" variant="ghost" className="h-9 px-3 text-danger" disabled={busy} onClick={() => voidCheck(check)}>
+                        <Button type="button" variant="ghost" className="h-9 px-3 text-danger" disabled={busy} onClick={() => void voidCheck(check)}>
                           Anular
                         </Button>
                       ) : null}

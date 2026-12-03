@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { getToken, goToLogin } from '@/lib/api';
 import { ModeSwitch, useSellMode } from '@/components/mode-switch';
+import { ConfirmHost } from '@/components/confirm-dialog';
 import { ActingBanner, CompanySwitcher, useBusinessList } from '@/components/company-switcher';
 import { isCompanyWide, isSimple, useMe, type Me } from '@/lib/hooks';
 
@@ -307,6 +308,7 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
         {children}
       </main>
       {sell.picker}
+      <ConfirmHost />
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         <div className="grid grid-cols-4">

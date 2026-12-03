@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { BranchSelect, MOVEMENT_LABEL, useCashDay, type Movement, type MovementType } from '@/lib/cash';
 import { mxn, pesosToCents, timeOnly } from '@/lib/format';
 import { Alert, Button, EmptyState, Field, Input, LoadError, PageHeader, Panel, Select } from '@/components/ui';
+import { askConfirm } from '@/components/confirm-dialog';
 
 const MOVEMENT_HINT: Record<MovementType, string> = {
   expense: 'Pagaste algo con efectivo del cajón (gas, hielo, tortillas…).',
@@ -58,8 +59,8 @@ export default function ExpensesPage() {
     });
   }
 
-  function remove(m: Movement) {
-    if (!confirm(`¿Borrar ${MOVEMENT_LABEL[m.type].toLowerCase()} de ${mxn(m.amountCents)}?`)) return;
+  async function remove(m: Movement) {
+    if (!(await askConfirm({ title: `¿Borrar ${MOVEMENT_LABEL[m.type].toLowerCase()} de ${mxn(m.amountCents)}?`, message: m.note ?? 'Se quita del cálculo del corte.', confirmLabel: 'Borrar', tone: 'danger' }))) return;
     void run(() => api(`/admin/cash/movements/${m.id}`, { method: 'DELETE' }));
   }
 
@@ -151,7 +152,7 @@ export default function ExpensesPage() {
                         variant="ghost"
                         className="px-2"
                         aria-label={`Borrar ${MOVEMENT_LABEL[m.type].toLowerCase()}`}
-                        onClick={() => remove(m)}
+                        onClick={() => void remove(m)}
                         disabled={busy}
                       >
                         ✕

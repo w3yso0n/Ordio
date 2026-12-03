@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { showBlocked } from '@/lib/blocked';
 import { Alert, Button, Field, Input } from '@/components/ui';
+import { askConfirm } from '@/components/confirm-dialog';
 
 type BranchCode = { id: string; name: string; activationCode: string | null };
 type Branch = BranchCode & { address: string | null; deleteBlockedReason?: string | null };
@@ -124,7 +125,13 @@ export function BranchesSection({
 
   async function remove(b: Branch) {
     if (b.deleteBlockedReason) return showBlocked(b.deleteBlockedReason, setError);
-    if (!confirm(`¿Borrar la sucursal «${b.name}»?\n\nSolo se puede si no tiene productos, cajas vinculadas ni ventas.`)) return;
+    const ok = await askConfirm({
+      title: `¿Borrar la sucursal «${b.name}»?`,
+      message: 'Solo se puede si no tiene productos, cajas vinculadas ni ventas.',
+      confirmLabel: 'Borrar',
+      tone: 'danger',
+    });
+    if (!ok) return;
     setError('');
     setBusy(true);
     try {
