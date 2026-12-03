@@ -77,6 +77,12 @@ export const cashMovementSchema = z.object({
   note: z.string().nullable().optional(),
 });
 
+export const freeRuleSchema = z.object({
+  every: z.number().int().min(1).max(100),
+  categoryId: z.string().uuid(),
+});
+export type FreeRule = z.infer<typeof freeRuleSchema>;
+
 export const upsertProductSchema = z.object({
   categoryId: z.string().uuid(),
   name: z.string().min(1),
@@ -87,6 +93,8 @@ export const upsertProductSchema = z.object({
   isPinned: z.boolean().optional(),
   /** Opciones a elegir en la caja (ej. Verde, Rojo, Negro). */
   options: z.array(z.string().trim().min(1).max(40)).max(12).nullable().optional(),
+  /** Promoción: 1 gratis por cada `every` productos de la categoría (ej. consomé gratis por cada 5 tacos). */
+  freeRule: freeRuleSchema.nullable().optional(),
 });
 
 export const pinProductSchema = z.object({

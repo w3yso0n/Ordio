@@ -8,7 +8,7 @@ import { ModeSwitch, useSellMode } from '@/components/mode-switch';
 import { ActingBanner, CompanySwitcher, useBusinessList } from '@/components/company-switcher';
 import { isCompanyWide, isSimple, useMe, type Me } from '@/lib/hooks';
 
-type NavLink = {
+type NavItem = {
   href: string;
   label: string;
   /** Solo dueño y admin (administran toda la empresa). El encargado no los ve. */
@@ -19,28 +19,92 @@ type NavLink = {
   platform?: boolean;
 };
 
+/** Menú corto: cada sección agrupa pantallas relacionadas, que salen como pestañas arriba. */
+type NavLink = NavItem & { tabs?: NavItem[] };
+
 const links: NavLink[] = [
   { href: '/dashboard', label: 'Hoy', simple: true },
-  { href: '/cash', label: 'Caja', simple: true },
-  { href: '/sales', label: 'Ventas', simple: true },
-  { href: '/orders', label: 'Pedidos' },
-  { href: '/products', label: 'Productos', company: true, simple: true },
-  { href: '/branches', label: 'Sucursales', company: true },
-  { href: '/supplies', label: 'Suministros', company: true },
-  { href: '/users', label: 'Usuarios', company: true },
-  { href: '/settings', label: 'Ajustes', simple: true },
+  {
+    href: '/cash',
+    label: 'Caja',
+    simple: true,
+    tabs: [
+      { href: '/cash', label: 'Día', simple: true },
+      { href: '/expenses', label: 'Gastos', simple: true },
+      { href: '/cuts', label: 'Cortes', simple: true },
+    ],
+  },
+  {
+    href: '/sales',
+    label: 'Ventas',
+    simple: true,
+    tabs: [
+      { href: '/sales', label: 'Ventas', simple: true },
+      { href: '/orders', label: 'Pedidos' },
+    ],
+  },
+  {
+    href: '/products',
+    label: 'Productos',
+    company: true,
+    simple: true,
+    tabs: [
+      { href: '/products', label: 'Productos', company: true, simple: true },
+      { href: '/supplies', label: 'Suministros', company: true },
+    ],
+  },
+  {
+    href: '/settings',
+    label: 'Ajustes',
+    simple: true,
+    tabs: [
+      { href: '/settings', label: 'Negocio', simple: true },
+      { href: '/users', label: 'Usuarios', company: true },
+    ],
+  },
   { href: '/platform', label: 'Sistema', platform: true },
 ];
 
-function visibleLinks(me: Me | null) {
+function canSee(item: NavItem, me: Me | null) {
   // Mientras carga se muestran solo las comunes, para no enseñar de más al encargado.
   // El admin de plataforma ve todo el panel en cualquier empresa.
   const simple = isSimple(me) && !me?.isPlatformAdmin;
-  return links.filter((link) => {
-    if (link.platform) return Boolean(me?.isPlatformAdmin);
-    if (link.company && !isCompanyWide(me)) return false;
-    return !simple || link.simple;
-  });
+  if (item.platform) return Boolean(me?.isPlatformAdmin);
+  if (item.company && !isCompanyWide(me)) return false;
+  return !simple || Boolean(item.simple);
+}
+
+function visibleLinks(me: Me | null) {
+  return links.filter((link) => canSee(link, me));
+}
+
+/** Sección del menú a la que pertenece la página (ej. /expenses → Caja). */
+function sectionOf(pathname: string) {
+  return links.find((link) => link.href === pathname || link.tabs?.some((tab) => tab.href === pathname));
+}
+
+/** Pestañas de la sección actual (Caja: Día · Gastos · Cortes). Solo si hay más de una visible. */
+function SectionTabs({ pathname, me }: { pathname: string; me: Me | null }) {
+  const tabs = (sectionOf(pathname)?.tabs ?? []).filter((tab) => canSee(tab, me));
+  if (tabs.length < 2) return null;
+  return (
+    <nav className="mb-5 flex gap-1 overflow-x-auto rounded-xl bg-surface-secondary p-1 md:inline-flex" aria-label="Secciones">
+      {tabs.map((tab) => {
+        const active = tab.href === pathname;
+        return (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            className={`flex min-h-10 flex-1 items-center justify-center whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition-colors md:flex-none ${
+              active ? 'bg-surface text-foreground shadow-sm' : 'text-muted hover:text-foreground'
+            }`}
+          >
+            {tab.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
 }
 
 function roleText(me: Me | null) {
@@ -57,7 +121,7 @@ const tabLinks = [
 ];
 
 function linkActive(pathname: string, href: string) {
-  return pathname === href;
+  return sectionOf(pathname)?.href === href;
 }
 
 function signOut() {
@@ -118,8 +182,8 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const me = useMe();
   const [menuOpen, setMenuOpen] = useState(false);
-  const current = links.find((link) => link.href === pathname)?.label ?? 'Administración';
-  const moreActive = !tabLinks.some((link) => link.href === pathname);
+  const current = sectionOf(pathname)?.label ?? 'Administración';
+  const moreActive = !tabLinks.some((link) => linkActive(pathname, link.href));
   const sell = useSellMode();
   const businesses = useBusinessList(Boolean(me?.isPlatformAdmin));
 
@@ -239,6 +303,7 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
 
       <main className="w-full min-w-0 flex-1 p-4 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:max-w-6xl md:p-8">
         {me ? <ActingBanner me={me} list={businesses} /> : null}
+        <SectionTabs pathname={pathname} me={me} />
         {children}
       </main>
       {sell.picker}

@@ -9,6 +9,8 @@ export type CatalogProduct = {
   isPinned: boolean;
   /** Opciones a elegir al tocarlo (ej. Verde, Rojo, Negro). */
   options?: string[];
+  /** Promoción: 1 gratis por cada `every` productos de `categoryId` (ej. consomé por cada 5 tacos). */
+  freeRule?: { every: number; categoryId: string };
 };
 
 export type CatalogCategory = { id: string; name: string };
@@ -45,6 +47,7 @@ export function parseCatalogSnapshot(data: {
     isPinned?: boolean;
     isActive?: boolean;
     options?: string[] | null;
+    freeRule?: { every: number; categoryId: string } | null;
   }>;
   categories?: Array<{ id: string; name: string; isActive?: boolean }>;
   business?: { name: string | null; branchName: string | null } | null;
@@ -60,6 +63,7 @@ export function parseCatalogSnapshot(data: {
         categoryId: p.categoryId,
         isPinned: Boolean(p.isPinned),
         options: Array.isArray(p.options) && p.options.length ? p.options : undefined,
+        freeRule: p.freeRule && p.freeRule.every > 0 && p.freeRule.categoryId ? p.freeRule : undefined,
       })),
     categories: (data.categories ?? [])
       .filter((c) => c.isActive !== false)

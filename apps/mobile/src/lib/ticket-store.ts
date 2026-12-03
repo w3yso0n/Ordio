@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import {
   addItem,
+  applyFreeRules,
   emptyOrder,
   orderFromServer,
   setItemQty,
@@ -8,6 +9,12 @@ import {
 } from './order-engine';
 import { ensureDailyNumber, saveLocalCheck } from './local-checks';
 import { kvGetJson, kvSetJson } from './kv';
+import { loadCachedCatalog } from './catalog-cache';
+
+/** Promociones del catálogo guardado (funciona sin internet). */
+function withPromos(order: LocalOrder): LocalOrder {
+  return applyFreeRules(order, loadCachedCatalog()?.products ?? []);
+}
 
 const TICKET_KEY = 'current_ticket';
 const listeners = new Set<() => void>();
@@ -40,12 +47,12 @@ export function peekTicket(): LocalOrder {
 }
 
 export function addProductToTicket(product: { id: string; name: string; priceCents: number }) {
-  ticket = addItem(ticket, product);
+  ticket = withPromos(addItem(ticket, product));
   emit();
 }
 
 export function setTicketItemQty(itemId: string, qty: number) {
-  ticket = setItemQty(ticket, itemId, qty);
+  ticket = withPromos(setItemQty(ticket, itemId, qty));
   emit();
 }
 

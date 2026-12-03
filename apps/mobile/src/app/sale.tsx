@@ -134,11 +134,26 @@ export default function SaleScreen() {
 
   const pinned = useMemo(() => products.filter((p) => p.isPinned), [products]);
   const visible = tab === FREQUENT ? pinned : products.filter((p) => p.categoryId === tab);
+  // En Frecuentes, cada opción va directo (Taco de barbacoa · Dorado): un toque y listo.
+  const tiles = useMemo(
+    () =>
+      visible.flatMap((product) =>
+        tab === FREQUENT && product.options?.length
+          ? product.options.map((option) => ({ key: `${product.id}:${option}`, product, option }))
+          : [{ key: product.id, product, option: null as string | null }],
+      ),
+    [visible, tab],
+  );
   const qtyByProduct = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of ticket.items) {
       if (item.productId) map.set(item.productId, (map.get(item.productId) ?? 0) + item.qty);
     }
+    return map;
+  }, [ticket.items]);
+  const qtyByName = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of ticket.items) map.set(item.nameSnapshot, (map.get(item.nameSnapshot) ?? 0) + item.qty);
     return map;
   }, [ticket.items]);
   const count = ticket.items.reduce((sum, item) => sum + item.qty, 0);
@@ -336,15 +351,18 @@ export default function SaleScreen() {
             }
           />
         ) : (
-          visible.map((p) => (
-            <View key={p.id} style={{ width: `${100 / columns}%`, padding: space[4] }}>
+          tiles.map(({ key, product: p, option }) => (
+            <View key={key} style={{ width: `${100 / columns}%`, padding: space[4] }}>
               <ProductTile
                 product={p}
-                qty={qtyByProduct.get(p.id) ?? 0}
+                option={option}
+                qty={option ? (qtyByName.get(`${p.name} · ${option}`) ?? 0) : (qtyByProduct.get(p.id) ?? 0)}
                 onPress={() =>
-                  p.options?.length
-                    ? setChoosing(p)
-                    : addProductToTicket({ id: p.id, name: p.name, priceCents: p.priceCents })
+                  option
+                    ? addProductToTicket({ id: p.id, name: `${p.name} · ${option}`, priceCents: p.priceCents })
+                    : p.options?.length
+                      ? setChoosing(p)
+                      : addProductToTicket({ id: p.id, name: p.name, priceCents: p.priceCents })
                 }
                 onLongPress={() => askPin(p)}
               />
@@ -489,11 +507,14 @@ function CategoryTab({ label, active, onPress }: { label: string; active: boolea
 
 function ProductTile({
   product,
+  option = null,
   qty,
   onPress,
   onLongPress,
 }: {
   product: CatalogProduct;
+  /** Frecuentes: esta opción ya elegida (Dorado, Medio…). */
+  option?: string | null;
   qty: number;
   onPress: () => void;
   onLongPress: () => void;
@@ -505,7 +526,7 @@ function ProductTile({
       onLongPress={onLongPress}
       delayLongPress={450}
       accessibilityRole="button"
-      accessibilityLabel={`${product.name}, ${formatMxn(product.priceCents)}${inTicket ? `, ${qty} en el pedido` : ''}`}
+      accessibilityLabel={`${product.name}${option ? ` ${option}` : ''}, ${formatMxn(product.priceCents)}${inTicket ? `, ${qty} en el pedido` : ''}`}
       style={({ pressed }) => [
         {
           minHeight: 92,
@@ -524,7 +545,11 @@ function ProductTile({
       <Text numberOfLines={2} style={{ fontSize: 16, lineHeight: 20, fontWeight: '700', color: colors.textPrimary, paddingRight: inTicket ? 28 : 0 }}>
         {product.name}
       </Text>
-      {product.options?.length ? (
+      {option ? (
+        <Text numberOfLines={1} style={{ fontSize: 18, lineHeight: 22, fontWeight: '800', color: colors.brand, marginTop: 2 }}>
+          {option}
+        </Text>
+      ) : product.options?.length ? (
         <Text numberOfLines={1} style={{ fontSize: type.micro, fontWeight: '600', color: colors.textMuted, marginTop: 2 }}>
           {product.options.join(' · ')}
         </Text>

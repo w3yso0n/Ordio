@@ -4,7 +4,7 @@ import { router, type Href } from 'expo-router';
 import { formatMxn, type KitchenTicketPayload } from '@ordio/shared';
 import { pendingKitchenQty, type LocalOrderItem } from '../lib/order-engine';
 import { isCashClosedError, saleErrorMessage } from '../lib/network';
-import { sendOrder } from '../lib/orders-api';
+import { sendOrder, voidOrder } from '../lib/orders-api';
 import { printer, tryPrint } from '../print';
 import { setTicketItemQty, startNewTicket, useTicket } from '../lib/ticket-store';
 import { Button } from '../ui/button';
@@ -48,21 +48,37 @@ export default function ConfirmScreen() {
 
   function changeQty(item: LocalOrderItem, nextQty: number) {
     const next = Math.max(0, Math.floor(nextQty));
-    if (next >= item.qty || next >= item.sentQty) {
+    // Lo que ya salió a cocina no se borra desde la caja: lo anula el dueño o un admin en el panel.
+    if (next < item.sentQty) {
+      showDialog(
+        'Ya está en cocina',
+        `«${item.nameSnapshot}» ya se mandó a cocina, así que no se puede quitar desde aquí.
+
+Si fue un error, el dueño o un admin anula la cuenta en el panel: Caja → Anular.`,
+      );
+      return;
+    }
+    const emptiesSavedCheck =
+      ticket.dailyNumber != null && ticket.items.every((row) => (row.id === item.id ? next : row.qty) === 0);
+    if (!emptiesSavedCheck) {
       setTicketItemQty(item.id, next);
       return;
     }
-    const removing = item.sentQty - next;
-    showDialog(
-      'Esto ya se mandó a cocina',
-      next === 0
-        ? `«${item.nameSnapshot}» ya salió en una comanda (${item.sentQty}). Si lo quitas, cocina verá que se cancela.`
-        : `Vas a quitar ${removing} de «${item.nameSnapshot}» que ya se mandó. Cocina verá que se cancela.`,
-      [
-        { text: 'No quitar', style: 'cancel' },
-        { text: 'Quitar', style: 'destructive', onPress: () => setTicketItemQty(item.id, next) },
-      ],
-    );
+    // Cuenta guardada que nunca fue a cocina: dejarla en 0 la borra de verdad (no solo de la pantalla).
+    showDialog('¿Borrar la cuenta?', `La cuenta #${ticket.dailyNumber} se queda sin productos. Se borra y ya no sale en Cuentas.`, [
+      { text: 'No borrar', style: 'cancel' },
+      {
+        text: 'Borrar cuenta',
+        style: 'destructive',
+        onPress: () => {
+          const id = ticket.id;
+          startNewTicket();
+          void voidOrder(id)
+            .then(() => router.replace('/sale'))
+            .catch((err: Error) => showDialog('No se pudo borrar la cuenta', err.message));
+        },
+      },
+    ]);
   }
 
   if (kitchenPreview) {

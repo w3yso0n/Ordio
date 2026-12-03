@@ -8,5 +8,6 @@ import { CashModule } from '../cash/cash.module';
   imports: [EventsModule, CashModule],
   controllers: [OrdersController],
   providers: [OrdersService],
+  exports: [OrdersService],
 })
 export class OrdersModule {}

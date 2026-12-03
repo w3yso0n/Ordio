@@ -146,7 +146,7 @@ Caja y panel son dos apps separadas para no mezclar tomar órdenes con administr
 
 - En el panel, botón **Vender ›** (arriba en el celular; selector **Administrar | Vender** en el menú). Abre la Caja ya vinculada al negocio, sin escribir el código. Con varias sucursales pregunta cuál.
 - En la Caja, **⋯ → Administrar el negocio** lleva al panel. El panel pide contraseña, así que un mesero no entra.
-- No usa variables: el panel abre `/caja` en su mismo dominio y la caja regresa al panel en `https://ordio.dogix.tech`. En desarrollo: `http://localhost:8081/caja` (Expo web).
+- No usa variables: el panel abre `/caja` en su mismo dominio y la caja regresa al panel en `https://ordio.dogix.tech`. En desarrollo: `http://localhost:8081` (Expo web; la subruta `/caja` solo aplica al exportar).
 
 ## Productos con opciones
 

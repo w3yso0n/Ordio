@@ -201,6 +201,7 @@ export class AdminService {
       sortOrder?: number;
       isPinned?: boolean;
       options?: string[] | null;
+      freeRule?: { every: number; categoryId: string } | null;
     },
   ) {
     const manager = getTenantManager();
@@ -221,6 +222,7 @@ export class AdminService {
       const unique = [...new Set((data.options ?? []).map((o) => o.trim()).filter(Boolean))];
       product.options = unique.length ? unique : null;
     }
+    if (data.freeRule !== undefined) product.freeRule = data.freeRule ?? null;
     if (data.isPinned !== undefined) product.isPinned = data.isPinned;
     else if (!id) product.isPinned = false;
     const saved = await manager.save(product);

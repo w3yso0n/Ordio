@@ -9,12 +9,14 @@ import {
   Query,
   UseGuards,
   Res,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { upsertBranchSchema, upsertCategorySchema, upsertProductSchema, upsertUserSchema, upsertSupplySchema, upsertSupplyExpenseSchema, adminOpenCashSchema, openCashSchema, closeCashSchema, cashMovementSchema, salesQuerySchema, zonedParts } from '@ordio/shared';
 import { AdminService } from './admin.service';
 import { ReportsService } from './reports.service';
 import type { Response } from 'express';
 import { CashService } from '../cash/cash.service';
+import { OrdersService } from '../orders/orders.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -29,6 +31,7 @@ export class AdminController {
     private readonly admin: AdminService,
     private readonly cash: CashService,
     private readonly reports: ReportsService,
+    private readonly orders: OrdersService,
   ) {}
 
   @Get('dashboard/today')
@@ -249,6 +252,13 @@ export class AdminController {
   @Delete('cash/movements/:id')
   deleteCashMovement(@AuthUser() auth: JwtPayload, @Param('id') id: string) {
     return this.cash.deleteMovement(auth, id);
+  }
+
+  /** Anular una cuenta abierta. Solo dueño y admin (el encargado y la caja no pueden). */
+  @Post('orders/:id/void')
+  @Roles('owner', 'admin')
+  voidOrder(@Param('id', ParseUUIDPipe) id: string) {
+    return this.orders.voidOrderAsAdmin(id);
   }
 
   @Post('cash/:id/close')

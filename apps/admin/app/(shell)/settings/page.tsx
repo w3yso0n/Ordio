@@ -3,7 +3,8 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { BUSINESS_TYPES } from '@ordio/shared';
 import { api } from '@/lib/api';
-import { refreshMe, type Organization } from '@/lib/hooks';
+import { isCompanyWide, refreshMe, useMe, type Organization } from '@/lib/hooks';
+import { BranchesSection } from '@/components/branches-section';
 import { Alert, Button, Field, Input, LoadError, PageHeader, Panel, Select } from '@/components/ui';
 
 type Settings = {
@@ -53,34 +54,8 @@ function Toggle({
   );
 }
 
-function CodeCard({ name, code, showName }: { name: string; code: string | null; showName: boolean }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    if (!code) return;
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      /* Sin permiso de portapapeles: el código igual está a la vista. */
-    }
-  }
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-secondary/60 px-4 py-3">
-      <div className="min-w-0">
-        {showName ? <div className="truncate text-xs font-medium text-muted">{name}</div> : null}
-        <div className="font-mono text-2xl font-bold tracking-[0.12em] text-foreground">{code ?? '—'}</div>
-      </div>
-      {code ? (
-        <Button type="button" variant="secondary" onClick={() => void copy()}>
-          {copied ? 'Copiado ✓' : 'Copiar'}
-        </Button>
-      ) : null}
-    </div>
-  );
-}
-
 export default function SettingsPage() {
+  const me = useMe();
   const [data, setData] = useState<Settings | null>(null);
   const [loadError, setLoadError] = useState('');
   const [name, setName] = useState('');
@@ -170,24 +145,11 @@ export default function SettingsPage() {
 
   return (
     <div className="max-w-3xl">
-      <PageHeader title="Ajustes" description="Tu negocio, el código para la caja y tu contraseña." />
+      <PageHeader title="Ajustes" description="Tu negocio, sucursales y código de la caja, y tu contraseña." />
       {loadError ? <LoadError message={loadError} onRetry={() => void load().catch(() => undefined)} /> : null}
 
       <Panel className="p-5 md:p-6">
-        <SectionTitle
-          title="Código para la caja"
-          description={
-            branches.length > 1
-              ? 'Cada sucursal tiene su código. En el celular abre la Caja y escríbelo para empezar a vender.'
-              : 'En el celular abre la Caja y escribe este código para empezar a vender. Puedes usarlo en varios teléfonos.'
-          }
-        />
-        <div className="grid gap-3">
-          {branches.map((branch) => (
-            <CodeCard key={branch.id} name={branch.name} code={branch.activationCode} showName={branches.length > 1} />
-          ))}
-          {!data && !loadError ? <div className="h-16 animate-pulse rounded-xl bg-surface-secondary" /> : null}
-        </div>
+        <BranchesSection codes={branches} canManage={isCompanyWide(me)} onChanged={() => load().then(refreshMe)} />
       </Panel>
 
       {org ? (
@@ -198,7 +160,7 @@ export default function SettingsPage() {
                 <h2 className="text-lg font-semibold text-foreground md:text-base">Modo sencillo</h2>
                 <p className="mt-1 text-sm text-muted">
                   {org.simpleMode
-                    ? 'Solo ves lo básico: Hoy, Caja, Ventas, Productos y Ajustes. Apágalo para ver sucursales, usuarios, suministros y pedidos.'
+                    ? 'Solo ves lo básico: Hoy, Caja, Ventas, Productos y Ajustes. Apágalo para ver gastos, cortes, usuarios, suministros y pedidos.'
                     : 'Ves todo el panel. Préndelo si solo necesitas ver ventas del día y tus productos.'}
                 </p>
               </div>

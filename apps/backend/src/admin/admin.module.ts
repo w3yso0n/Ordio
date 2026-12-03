@@ -4,9 +4,10 @@ import { AdminService } from './admin.service';
 import { ReportsService } from './reports.service';
 import { EventsModule } from '../events/events.module';
 import { CashModule } from '../cash/cash.module';
+import { OrdersModule } from '../orders/orders.module';
 
 @Module({
-  imports: [EventsModule, CashModule],
+  imports: [EventsModule, CashModule, OrdersModule],
   controllers: [AdminController],
   providers: [AdminService, ReportsService],
 })

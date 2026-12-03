@@ -51,6 +51,20 @@ export function pendingCount(): number {
   return queuePendingCount();
 }
 
+/** Cuentas con cambios en este teléfono que aún no llegan al servidor. */
+export function pendingOrderIds(): Set<string> {
+  const ids = new Set<string>();
+  for (const row of queuePending()) {
+    try {
+      const id = orderIdFromPath((JSON.parse(row.payload) as QueuedOp).path);
+      if (id) ids.add(id);
+    } catch {
+      /* ignore broken row */
+    }
+  }
+  return ids;
+}
+
 function orderIdFromPath(path: string) {
   const match = path.match(/^\/orders\/([^/]+)/);
   return match?.[1] ?? null;

@@ -204,10 +204,20 @@ export class OrdersService {
 
   async voidOrder(id: string, auth: JwtPayload) {
     this.requireDevice(auth);
-    const manager = getTenantManager();
     const order = await this.loadOrder(id);
     this.assertSameBranch(order, auth);
-    if (order.status !== 'open') throw new ConflictException('La cuenta no está abierta');
+    return this.voidOpenOrder(order);
+  }
+
+  /** Panel: el dueño o un admin anula una cuenta abierta (por ejemplo, un pedido hecho por error). */
+  async voidOrderAsAdmin(id: string) {
+    return this.voidOpenOrder(await this.loadOrder(id));
+  }
+
+  private async voidOpenOrder(order: Order) {
+    const id = order.id;
+    const manager = getTenantManager();
+    if (order.status !== 'open') throw new ConflictException('La cuenta ya no está abierta (se cobró o ya se anuló).');
 
     const items = await manager.find(OrderItem, { where: { orderId: id } });
     const voidLines = items.filter((item) => item.sentQty > 0);

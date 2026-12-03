@@ -22,7 +22,7 @@ import {
   type LocalPaidSale,
   type OpenCheckSummary,
 } from './local-checks';
-import { enqueueOp } from './sync-queue';
+import { enqueueOp, pendingOrderIds } from './sync-queue';
 
 export type { OpenCheckSummary, LocalPaidSale };
 
@@ -198,7 +198,14 @@ export async function listOpenChecks(): Promise<OpenCheckSummary[]> {
   try {
     const remote: OpenCheckSummary[] = await apiFetch('/orders/open');
     const remoteIds = new Set(remote.map((item) => item.id));
-    return [...remote, ...local.filter((item) => !remoteIds.has(item.id))];
+    // Lo que el servidor ya no tiene abierto (se cobró o se anuló desde el panel) se quita del teléfono,
+    // salvo que tenga cambios sin subir (venta hecha sin internet).
+    const pending = pendingOrderIds();
+    const keep = local.filter((item) => !remoteIds.has(item.id) && pending.has(item.id));
+    for (const item of local) {
+      if (!remoteIds.has(item.id) && !pending.has(item.id)) removeLocalCheck(item.id);
+    }
+    return [...remote, ...keep];
   } catch {
     return local;
   }

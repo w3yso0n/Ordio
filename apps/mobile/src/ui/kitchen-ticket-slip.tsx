@@ -10,6 +10,24 @@ import { colors, space } from '../theme';
 
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
+/**
+ * En la caja web la comanda solo se ve (no imprime): letra mucho más chica para que quepa y se lea bien.
+ * En la app (Android/iOS) no cambia nada: ahí el tamaño ya coincide con lo que imprime la térmica.
+ */
+const WEB = Platform.OS === 'web';
+const size = {
+  title: WEB ? 11 : 13,
+  number: WEB ? 22 : 36,
+  numberLine: WEB ? 26 : 40,
+  banner: WEB ? 12 : 16,
+  meta: WEB ? 10 : 11,
+  item: WEB ? 18 : 44,
+  itemLine: WEB ? 24 : 52,
+  voidItem: WEB ? 15 : 32,
+  voidLine: WEB ? 20 : 38,
+  itemGap: WEB ? space[6] : space[12],
+};
+
 const bannerColors = {
   new: { bg: colors.textPrimary, fg: colors.onBrand },
   extra: { bg: colors.brand, fg: colors.onBrand },
@@ -61,7 +79,7 @@ export function KitchenTicketSlip({ payload, compact }: Props) {
                 key={`${block.type}-${index}`}
                 style={{
                   fontFamily: mono,
-                  fontSize: 13,
+                  fontSize: size.title,
                   fontWeight: '700',
                   letterSpacing: 2,
                   textAlign: 'center',
@@ -77,11 +95,11 @@ export function KitchenTicketSlip({ payload, compact }: Props) {
                 key={`${block.type}-${index}`}
                 style={{
                   fontFamily: mono,
-                  fontSize: 36,
+                  fontSize: size.number,
                   fontWeight: '900',
                   textAlign: 'center',
                   color: '#1A1A1A',
-                  lineHeight: 40,
+                  lineHeight: size.numberLine,
                   marginTop: 2,
                   marginBottom: space[8],
                 }}
@@ -106,7 +124,7 @@ export function KitchenTicketSlip({ payload, compact }: Props) {
                 <Text
                   style={{
                     fontFamily: mono,
-                    fontSize: 16,
+                    fontSize: size.banner,
                     fontWeight: '800',
                     letterSpacing: 3,
                     textAlign: 'center',
@@ -124,7 +142,7 @@ export function KitchenTicketSlip({ payload, compact }: Props) {
                 key={`${block.type}-${index}`}
                 style={{
                   fontFamily: mono,
-                  fontSize: 11,
+                  fontSize: size.meta,
                   textAlign: 'center',
                   color: '#666660',
                   marginBottom: space[12],
@@ -150,17 +168,17 @@ export function KitchenTicketSlip({ payload, compact }: Props) {
             );
           case 'item':
             return (
-              <View key={`${block.type}-${index}`} style={{ marginBottom: space[12] }}>
+              <View key={`${block.type}-${index}`} style={{ marginBottom: size.itemGap }}>
                 {formatItemLines(block.qty, block.name, block.kind).map((row, rowIndex) => (
                   <Text
                     key={rowIndex}
                     style={{
                       fontFamily: mono,
-                      fontSize: block.kind === 'void' ? 32 : 44,
+                      fontSize: block.kind === 'void' ? size.voidItem : size.item,
                       fontWeight: block.kind === 'void' ? '600' : '800',
                       color: block.kind === 'void' ? colors.danger : '#1A1A1A',
                       textDecorationLine: block.kind === 'void' ? 'line-through' : 'none',
-                      lineHeight: block.kind === 'void' ? 38 : 52,
+                      lineHeight: block.kind === 'void' ? size.voidLine : size.itemLine,
                     }}
                   >
                     {row}

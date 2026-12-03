@@ -15,6 +15,7 @@ type Product = {
   categoryId: string;
   isPinned?: boolean;
   options?: string[] | null;
+  freeRule?: { every: number; categoryId: string } | null;
 };
 
 /** "Verde, Rojo, Negro" → ['Verde', 'Rojo', 'Negro'] (vacío = sin opciones). */
@@ -35,6 +36,9 @@ export default function ProductsPage() {
   const [categoryId, setCategoryId] = useState('');
   const [isPinned, setIsPinned] = useState(false);
   const [optionsText, setOptionsText] = useState('');
+  /** Promoción «1 gratis por cada N de una categoría». Vacío = sin promoción. */
+  const [freeCategoryId, setFreeCategoryId] = useState('');
+  const [freeEvery, setFreeEvery] = useState('5');
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [categoryName, setCategoryName] = useState('');
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
@@ -66,7 +70,7 @@ export default function ProductsPage() {
     e.preventDefault();
     setError('');
     if (!branchId) {
-      showBlocked('No se puede agregar un producto: primero crea una sucursal en Sucursales.', setError);
+      showBlocked('No se puede agregar un producto: primero crea una sucursal en Ajustes.', setError);
       return;
     }
     if (!categoryId) {
@@ -83,7 +87,13 @@ export default function ProductsPage() {
     }
     try {
       const options = parseOptions(optionsText);
-      const body = { categoryId, name, priceCents, isPinned, options: options.length ? options : null };
+      const every = Number.parseInt(freeEvery, 10);
+      if (freeCategoryId && !(every >= 1)) {
+        showBlocked('Escribe cada cuántos sale gratis, por ejemplo 5.', setError);
+        return;
+      }
+      const freeRule = freeCategoryId ? { every, categoryId: freeCategoryId } : null;
+      const body = { categoryId, name, priceCents, isPinned, options: options.length ? options : null, freeRule };
       if (editingProductId) {
         await api(`/admin/products/${editingProductId}?branchId=${branchId}`, {
           method: 'PUT',
@@ -98,6 +108,8 @@ export default function ProductsPage() {
       setName('');
       setPrice('35');
       setOptionsText('');
+      setFreeCategoryId('');
+      setFreeEvery('5');
       setEditingProductId(null);
       setIsPinned(false);
       await load(branchId);
@@ -110,7 +122,7 @@ export default function ProductsPage() {
     e.preventDefault();
     setError('');
     if (!branchId) {
-      showBlocked('No se puede agregar una categoría: primero crea una sucursal en Sucursales.', setError);
+      showBlocked('No se puede agregar una categoría: primero crea una sucursal en Ajustes.', setError);
       return;
     }
     try {
@@ -168,7 +180,7 @@ export default function ProductsPage() {
       {branches.length > 1 ? (
         <Field label="Sucursal">
           <Select value={branchId} onChange={(e) => onBranchChange(e.target.value)}>
-            {branches.length === 0 ? <option value="">Sin sucursales — créalas en Sucursales</option> : null}
+            {branches.length === 0 ? <option value="">Sin sucursales — créalas en Ajustes</option> : null}
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
@@ -259,6 +271,34 @@ export default function ProductsPage() {
             En la caja, al tocar el producto pregunta cuál y lo pone en la comanda y el ticket.
           </p>
         </div>
+        <div className="sm:order-last sm:col-span-5">
+          <span className="mb-1 block text-sm font-medium text-muted">Promoción (opcional)</span>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span>Sale gratis 1 por cada</span>
+            <Input
+              value={freeEvery}
+              onChange={(e) => setFreeEvery(e.target.value.replace(/D/g, ''))}
+              inputMode="numeric"
+              className="w-16! text-center"
+              disabled={!freeCategoryId}
+              aria-label="Cada cuántos"
+            />
+            <span>de</span>
+            <Select value={freeCategoryId} onChange={(e) => setFreeCategoryId(e.target.value)} className="w-auto! min-w-48">
+              <option value="">— sin promoción —</option>
+              {categories
+                .filter((c) => c.id !== categoryId)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </Select>
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            Ej. Consomé: 1 gratis por cada 5 de «Tacos». Se cobra normal y la caja lo pone en $0 sola al llegar a 5.
+          </p>
+        </div>
         <label className="flex items-center gap-2 pb-2 text-sm font-medium text-muted sm:pb-0 sm:self-end sm:h-10">
           <input
             type="checkbox"
@@ -282,6 +322,8 @@ export default function ProductsPage() {
                 setPrice('35');
                 setIsPinned(false);
                 setOptionsText('');
+                setFreeCategoryId('');
+                setFreeEvery('5');
               }}
             >
               Cancelar
@@ -292,7 +334,7 @@ export default function ProductsPage() {
       {error ? <Alert>{error}</Alert> : null}
       <Panel className="overflow-hidden">
         {!branchId ? (
-          <EmptyState title="Sin sucursal" description="Crea una sucursal en el menú Sucursales." />
+          <EmptyState title="Sin sucursal" description="Crea una sucursal en Ajustes." />
         ) : products.length === 0 ? (
           <EmptyState title="Sin productos" description="Agrega el primero con el formulario de arriba." />
         ) : (
@@ -314,6 +356,11 @@ export default function ProductsPage() {
                     {p.name}
                     {p.options?.length ? (
                       <div className="text-xs font-normal text-muted">{p.options.join(' · ')}</div>
+                    ) : null}
+                    {p.freeRule ? (
+                      <div className="text-xs font-normal text-success">
+                        1 gratis por cada {p.freeRule.every} de {categories.find((c) => c.id === p.freeRule!.categoryId)?.name ?? '—'}
+                      </div>
                     ) : null}
                   </td>
                   <td className="px-4 py-3 text-muted">{categories.find((c) => c.id === p.categoryId)?.name ?? '—'}</td>
@@ -356,6 +403,8 @@ export default function ProductsPage() {
                         setCategoryId(p.categoryId);
                         setIsPinned(Boolean(p.isPinned));
                         setOptionsText((p.options ?? []).join(', '));
+                        setFreeCategoryId(p.freeRule?.categoryId ?? '');
+                        setFreeEvery(String(p.freeRule?.every ?? 5));
                       }}
                     >
                       Editar
