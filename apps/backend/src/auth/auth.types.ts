@@ -8,4 +8,7 @@ export type JwtPayload = {
   deviceId?: string;
   userId?: string;
   role?: string;
+  /** Sistema: admin de plataforma operando dentro de otra empresa (su usuario y su empresa). */
+  platformUserId?: string;
+  platformOrgId?: string;
 };

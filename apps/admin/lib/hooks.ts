@@ -16,6 +16,8 @@ export type Me = {
   branchCount: number;
   /** Puede dar de alta negocios nuevos (PLATFORM_ADMIN_EMAILS en el servidor). */
   isPlatformAdmin: boolean;
+  /** Sistema: estás dentro de otra empresa (quién eres en realidad). */
+  actingAs: { displayName: string; email: string } | null;
 };
 
 let meRequest: Promise<Me> | null = null;
@@ -31,6 +33,7 @@ export function fetchMe(): Promise<Me> {
       organization: data.organization ?? null,
       branchCount: Number(data.branchCount ?? 1),
       isPlatformAdmin: Boolean(data.isPlatformAdmin),
+      actingAs: data.actingAs ?? null,
     }))
     .catch((err) => {
       meRequest = null;

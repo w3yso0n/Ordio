@@ -1,4 +1,11 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { BUSINESS_TYPES } from '@ordio/shared';
 import * as bcrypt from 'bcryptjs';
 import { randomInt, randomUUID } from 'crypto';
@@ -7,7 +14,7 @@ import { Branch, Category, Organization, User } from '../entities';
 import { getTenantManager } from '../tenant/tenant-context';
 import type { JwtPayload } from '../auth/auth.types';
 import { loadAdminAccess } from '../auth/admin-access';
-import { platformAdminEmails } from '../auth/session-length';
+import { resolvePlatformAdmin } from '../auth/platform-admin';
 
 type CreateBusiness = {
   name: string;
@@ -31,18 +38,41 @@ function slugify(value: string) {
 
 @Injectable()
 export class BusinessService {
-  /** Solo quien opera la plataforma (correo en PLATFORM_ADMIN_EMAILS) da de alta negocios. */
+  /** Solo quien opera la plataforma (correo en PLATFORM_ADMIN_EMAILS) ve y administra todos los negocios. */
   async assertPlatformAdmin(auth: JwtPayload) {
     if (auth.typ !== 'admin' || !auth.userId) throw new UnauthorizedException('Admin token required');
-    const user = await getTenantManager().findOne(User, { where: { id: auth.userId, deletedAt: IsNull() } });
-    const email = user?.email?.toLowerCase();
-    if (!user?.isActive || !email || !platformAdminEmails().includes(email)) {
-      throw new ForbiddenException('Solo el administrador de la plataforma puede ver los negocios.');
+    const admin = await resolvePlatformAdmin(auth);
+    if (!admin) throw new ForbiddenException('Solo el administrador de la plataforma puede ver los negocios.');
+    return admin;
+  }
+
+  /** Cambia la configuración de cualquier negocio desde Sistema (modo sencillo, nombre, giro). */
+  async updateBusinessAsPlatform(
+    auth: JwtPayload,
+    organizationId: string,
+    data: { name?: string; businessType?: string | null; simpleMode?: boolean },
+  ) {
+    await this.assertPlatformAdmin(auth);
+    const manager = getTenantManager();
+    await manager.query(`SELECT set_config('app.current_org_id', $1, true)`, [organizationId]);
+    try {
+      const organization = await manager.findOneBy(Organization, { id: organizationId });
+      if (!organization) throw new NotFoundException('Negocio no encontrado');
+      if (data.name != null && data.name.trim() !== organization.name) {
+        if (await this.nameTaken(data.name, organization.id)) throw new ConflictException('Ya existe otro negocio con ese nombre.');
+        organization.name = data.name.trim();
+      }
+      if (data.businessType !== undefined) organization.businessType = data.businessType?.trim() || null;
+      if (data.simpleMode !== undefined) organization.simpleMode = data.simpleMode;
+      await manager.save(organization);
+      return { id: organization.id, name: organization.name, businessType: organization.businessType, simpleMode: organization.simpleMode };
+    } finally {
+      await manager.query(`SELECT set_config('app.current_org_id', $1, true)`, [auth.organizationId]).catch(() => undefined);
     }
   }
 
   async listBusinesses(auth: JwtPayload) {
-    await this.assertPlatformAdmin(auth);
+    const admin = await this.assertPlatformAdmin(auth);
     const rows = (await getTenantManager().query(`SELECT * FROM platform_list_businesses()`)) as Array<
       Record<string, unknown>
     >;
@@ -59,6 +89,9 @@ export class BusinessService {
       ownerEmail: row.owner_email,
       salesCount: Number(row.sales_count ?? 0),
       lastSaleAt: row.last_sale_at,
+      /** Empresa en la que estás ahora / la tuya propia. */
+      isCurrent: row.id === auth.organizationId,
+      isHome: row.id === admin.organizationId,
     }));
   }
 

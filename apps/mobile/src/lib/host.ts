@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 const PROD_API = 'https://api-ordio.dogix.tech/api';
+const PROD_ADMIN = 'https://ordio.dogix.tech';
 
 function packagerHost(): string | null {
   const candidates = [
@@ -40,5 +41,5 @@ export function adminPanelUrl(): string | null {
   const fromEnv = process.env.EXPO_PUBLIC_ADMIN_URL?.replace(/\/$/, '');
   if (fromEnv) return fromEnv;
   if (/localhost|127\.0\.0\.1/.test(API)) return 'http://localhost:3002';
-  return null;
+  return PROD_ADMIN;
 }

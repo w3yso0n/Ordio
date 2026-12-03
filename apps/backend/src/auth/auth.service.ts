@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { IsNull } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
@@ -6,7 +6,8 @@ import { randomUUID } from 'crypto';
 import { Branch, Device, Organization, User } from '../entities';
 import { getTenantManager } from '../tenant/tenant-context';
 import { JwtPayload } from './auth.types';
-import { adminRefreshExpires, cashierRefreshExpires, platformAdminEmails } from './session-length';
+import { adminRefreshExpires, cashierRefreshExpires } from './session-length';
+import { resolvePlatformAdmin } from './platform-admin';
 
 @Injectable()
 export class AuthService {
@@ -82,6 +83,46 @@ export class AuthService {
         adminRefreshExpires(),
       ),
     };
+  }
+
+  /**
+   * Sistema: el admin de plataforma entra a cualquier empresa con permisos de dueño.
+   * La sesión guarda quién es en realidad (platformUserId) para poder cambiar de empresa o volver.
+   * Si elige su propia empresa, vuelve a ser él mismo.
+   */
+  async enterBusiness(auth: JwtPayload, organizationId: string) {
+    const admin = await resolvePlatformAdmin(auth);
+    if (!admin) throw new ForbiddenException('Solo el administrador de la plataforma puede cambiar de empresa.');
+    const manager = getTenantManager();
+    await manager.query(`SELECT set_config('app.current_org_id', $1, true)`, [organizationId]);
+    const organization = await manager.findOneBy(Organization, { id: organizationId });
+    if (!organization) throw new NotFoundException('Negocio no encontrado');
+
+    if (organizationId === admin.organizationId) {
+      const payload: JwtPayload = {
+        sub: admin.userId,
+        typ: 'admin',
+        organizationId,
+        userId: admin.userId,
+        role: (await manager.findOneByOrFail(User, { id: admin.userId })).role,
+      };
+      return { organization: { id: organization.id, name: organization.name }, ...this.tokens(payload, adminRefreshExpires()) };
+    }
+
+    // Se opera como el dueño (o un admin si no hay dueño activo) para tener todos los permisos.
+    const users = await manager.find(User, { where: { deletedAt: IsNull(), isActive: true }, order: { createdAt: 'ASC' } });
+    const operator = users.find((u) => u.role === 'owner') ?? users.find((u) => u.role === 'admin');
+    if (!operator) throw new NotFoundException('Este negocio no tiene dueño activo. Créale uno en Usuarios.');
+    const payload: JwtPayload = {
+      sub: operator.id,
+      typ: 'admin',
+      organizationId,
+      userId: operator.id,
+      role: operator.role,
+      platformUserId: admin.userId,
+      platformOrgId: admin.organizationId,
+    };
+    return { organization: { id: organization.id, name: organization.name }, ...this.tokens(payload, adminRefreshExpires()) };
   }
 
   async pairDevice(activationCode: string, name: string, platform: string) {
@@ -221,6 +262,10 @@ export class AuthService {
         throw new UnauthorizedException('Invalid refresh token');
       }
       rest = { ...rest, role: user.role };
+      // Sesión de Sistema dentro de otra empresa: solo se renueva si sigue siendo admin de plataforma.
+      if (rest.platformUserId && !(await resolvePlatformAdmin(rest))) {
+        throw new UnauthorizedException('Invalid refresh token');
+      }
     }
     const expires =
       rest.typ === 'admin'
@@ -239,6 +284,7 @@ export class AuthService {
       // Panel: datos del negocio para decidir qué mostrar (modo sencillo, una o varias sucursales).
       const organization = await manager.findOneBy(Organization, { id: payload.organizationId });
       const branchCount = await manager.count(Branch);
+      const platform = await resolvePlatformAdmin(payload);
       return {
         payload,
         user,
@@ -251,7 +297,9 @@ export class AuthService {
             }
           : null,
         branchCount,
-        isPlatformAdmin: Boolean(found.email && platformAdminEmails().includes(found.email.toLowerCase())),
+        isPlatformAdmin: Boolean(platform),
+        /** Sistema: estás dentro de otra empresa como admin de plataforma. */
+        actingAs: platform && payload.platformUserId ? { displayName: platform.displayName, email: platform.email } : null,
       };
     }
     return { payload };

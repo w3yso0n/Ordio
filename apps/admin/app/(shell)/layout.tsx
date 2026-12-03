@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { getToken, goToLogin } from '@/lib/api';
 import { ModeSwitch, useSellMode } from '@/components/mode-switch';
+import { ActingBanner, CompanySwitcher, useBusinessList } from '@/components/company-switcher';
 import { isCompanyWide, isSimple, useMe, type Me } from '@/lib/hooks';
 
 type NavLink = {
@@ -28,12 +29,13 @@ const links: NavLink[] = [
   { href: '/supplies', label: 'Suministros', company: true },
   { href: '/users', label: 'Usuarios', company: true },
   { href: '/settings', label: 'Ajustes', simple: true },
-  { href: '/platform', label: 'Negocios', platform: true },
+  { href: '/platform', label: 'Sistema', platform: true },
 ];
 
 function visibleLinks(me: Me | null) {
   // Mientras carga se muestran solo las comunes, para no enseñar de más al encargado.
-  const simple = isSimple(me);
+  // El admin de plataforma ve todo el panel en cualquier empresa.
+  const simple = isSimple(me) && !me?.isPlatformAdmin;
   return links.filter((link) => {
     if (link.platform) return Boolean(me?.isPlatformAdmin);
     if (link.company && !isCompanyWide(me)) return false;
@@ -67,8 +69,8 @@ function SignOutButton({ me }: { me: Me | null }) {
     <div className="mt-auto border-t border-border pt-4">
       {me ? (
         <div className="mb-2 px-3">
-          <div className="truncate text-sm font-medium text-foreground">{me.displayName}</div>
-          <div className="text-xs text-muted">{roleText(me)}</div>
+          <div className="truncate text-sm font-medium text-foreground">{me.actingAs?.displayName ?? me.displayName}</div>
+          <div className="text-xs text-muted">{me.actingAs ? 'Sistema (admin de plataforma)' : roleText(me)}</div>
         </div>
       ) : null}
       <button
@@ -119,6 +121,7 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
   const current = links.find((link) => link.href === pathname)?.label ?? 'Administración';
   const moreActive = !tabLinks.some((link) => link.href === pathname);
   const sell = useSellMode();
+  const businesses = useBusinessList(Boolean(me?.isPlatformAdmin));
 
   useEffect(() => {
     if (!getToken()) goToLogin();
@@ -143,10 +146,16 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
       <aside className="hidden w-56 shrink-0 flex-col border-r border-border bg-surface px-4 py-6 md:flex">
         <div className="mb-8 px-2">
           <div className="text-[11px] font-bold tracking-[0.18em] text-brand">ORDIO</div>
-          <div className="mt-1 truncate text-base font-semibold text-foreground">
-            {me?.organization?.name ?? 'Administración'}
-          </div>
-          {isSimple(me) ? <div className="text-xs text-muted">Modo sencillo</div> : null}
+          {me?.isPlatformAdmin ? (
+            <div className="mt-3">
+              <CompanySwitcher me={me} list={businesses} />
+            </div>
+          ) : (
+            <div className="mt-1 truncate text-base font-semibold text-foreground">
+              {me?.organization?.name ?? 'Administración'}
+            </div>
+          )}
+          {isSimple(me) ? <div className="mt-1 text-xs text-muted">Modo sencillo</div> : null}
         </div>
         {sell.available ? (
           <div className="mb-6">
@@ -212,6 +221,11 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
                 ✕
               </button>
             </div>
+            {me?.isPlatformAdmin ? (
+              <div className="mb-5 px-2">
+                <CompanySwitcher me={me} list={businesses} />
+              </div>
+            ) : null}
             {sell.available ? (
               <div className="mb-5">
                 <ModeSwitch onSell={() => void sell.start()} busy={sell.busy} />
@@ -224,6 +238,7 @@ export default function ShellLayout({ children }: { children: React.ReactNode })
       ) : null}
 
       <main className="w-full min-w-0 flex-1 p-4 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:max-w-6xl md:p-8">
+        {me ? <ActingBanner me={me} list={businesses} /> : null}
         {children}
       </main>
       {sell.picker}
