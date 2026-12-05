@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { DEFAULT_TIME_ZONE } from '@ordio/shared';
+import { DEFAULT_TIME_ZONE, zonedParts } from '@ordio/shared';
 import { api } from '@/lib/api';
-import { mxn } from '@/lib/format';
+import { mxn, timeOnly } from '@/lib/format';
 import { EmptyState, Field, LoadError, Metric, PageHeader, Panel, Select, TableScroll } from '@/components/ui';
 
 type Money = { count: number; totalCents: number; cashCents: number; transferCents: number };
@@ -22,6 +22,31 @@ type Dashboard = {
   } | null;
   byBranch: Array<{ branchId: string; name: string; today: Money; month: Money }>;
 };
+
+type TodaySale = {
+  id: string;
+  createdAt: string;
+  status: string;
+  totalCents: number;
+  dailyNumber: number | null;
+  tableLabel: string | null;
+  branchName: string;
+  cashierName: string | null;
+  paymentMethod: 'cash' | 'transfer' | null;
+  items: Array<{ id: string; name: string; qty: number; lineTotalCents: number; note: string | null }>;
+};
+
+/** Día local (México) de hoy como AAAA-MM-DD. */
+function todayLocal() {
+  const p = zonedParts(new Date(), DEFAULT_TIME_ZONE);
+  return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+}
+
+function payLabel(method: TodaySale['paymentMethod']) {
+  if (method === 'cash') return 'Efectivo';
+  if (method === 'transfer') return 'Transferencia';
+  return '—';
+}
 
 function monthTitle(iso?: string) {
   if (!iso) return 'este mes';
@@ -65,6 +90,26 @@ export default function DashboardPage() {
   const [branchId, setBranchId] = useState('');
   const [data, setData] = useState<Dashboard | null>(null);
   const [loadError, setLoadError] = useState('');
+  const [sales, setSales] = useState<TodaySale[] | null>(null);
+  const [moreSales, setMoreSales] = useState(false);
+
+  // Pedidos de hoy con su detalle (solo el día en curso).
+  useEffect(() => {
+    let alive = true;
+    const day = todayLocal();
+    const params = new URLSearchParams({ from: day, to: day, pageSize: '200' });
+    if (branchId) params.set('branchId', branchId);
+    api(`/admin/sales?${params}`)
+      .then((page: { rows: TodaySale[]; pageCount: number }) => {
+        if (!alive) return;
+        setSales(page.rows);
+        setMoreSales(page.pageCount > 1);
+      })
+      .catch(() => alive && setSales([]));
+    return () => {
+      alive = false;
+    };
+  }, [branchId]);
 
   useEffect(() => {
     let alive = true;
@@ -128,6 +173,62 @@ export default function DashboardPage() {
 
       <Panel className="p-4 md:p-6">
         <MoneyRow data={data.today} />
+      </Panel>
+
+      <h2 className="mt-8 mb-3 text-sm font-semibold text-muted">Pedidos de hoy</h2>
+      <Panel className="overflow-hidden">
+        {!sales ? (
+          <p className="p-4 text-sm text-muted">Cargando…</p>
+        ) : sales.length === 0 ? (
+          <EmptyState title="Sin pedidos aún" description="Cada ticket cobrado hoy aparecerá aquí con lo que llevó." />
+        ) : (
+          <ul>
+            {sales.map((sale) => (
+              <li key={sale.id} className="border-t border-border px-4 py-3 first:border-t-0 md:px-6">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold">
+                      {sale.dailyNumber != null ? `#${sale.dailyNumber}` : sale.id.slice(0, 8)}
+                      {sale.tableLabel ? <span className="ml-2 font-normal text-muted">{sale.tableLabel}</span> : null}
+                      {sale.status === 'voided' ? (
+                        <span className="ml-2 text-xs font-medium text-danger">Anulado</span>
+                      ) : null}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {[
+                        timeOnly(sale.createdAt),
+                        payLabel(sale.paymentMethod),
+                        showBranches ? sale.branchName : null,
+                        sale.cashierName,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
+                  <p className={`shrink-0 tabular font-semibold ${sale.status === 'voided' ? 'text-muted line-through' : ''}`}>
+                    {mxn(sale.totalCents)}
+                  </p>
+                </div>
+                <ul className="mt-2 space-y-1 text-sm">
+                  {sale.items.map((item) => (
+                    <li key={item.id} className="flex items-start justify-between gap-3">
+                      <span>
+                        <span className="tabular font-semibold">{item.qty}</span> {item.name}
+                        {item.note ? <span className="block text-xs text-muted">{item.note}</span> : null}
+                      </span>
+                      <span className="shrink-0 tabular text-muted">{mxn(item.lineTotalCents)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        )}
+        {moreSales ? (
+          <p className="border-t border-border p-4 text-sm text-muted">
+            Se muestran los últimos 200 pedidos. Ve a Ventas para ver todos.
+          </p>
+        ) : null}
       </Panel>
 
       {showBranches ? (

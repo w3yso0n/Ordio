@@ -119,8 +119,9 @@ function ticketLabel(sale: SaleRow) {
 }
 
 export default function SalesPage() {
+  // Siempre abre en el día en curso; otros días solo si el usuario cambia el rango.
   const [filters, setFilters] = useState<Filters>(() => ({
-    from: localDay(-29),
+    from: localDay(),
     to: localDay(),
     branchId: '',
     cashierId: '',
