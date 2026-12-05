@@ -289,6 +289,12 @@ export async function voidOrder(orderId: string): Promise<{ order: LocalOrder; k
       kitchen: data.kitchen?.lines?.length ? data.kitchen : null,
     };
   } catch (err) {
+    // Nunca llegó al servidor (se armó sin internet): basta con quitarla del teléfono.
+    if ((err as { status?: number }).status === 404) {
+      const local = findLocalCheck(orderId);
+      removeLocalCheck(orderId);
+      return { order: local ?? orderFromServer({ id: orderId, dailyNumber: null, tableLabel: null, totalCents: 0, items: [] }), kitchen: null };
+    }
     if (!shouldQueueLocally(err)) throw err;
     enqueueOp({ operation: 'void_order', path: `/orders/${orderId}/void`, method: 'POST' });
     const local = findLocalCheck(orderId);

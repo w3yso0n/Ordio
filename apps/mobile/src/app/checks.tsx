@@ -5,6 +5,7 @@ import { formatMxn, type ReceiptPayload } from '@ordio/shared';
 import { fetchOrder, listOpenChecks, listPaidSales, saveOrder, type LocalPaidSale, type OpenCheckSummary } from '../lib/orders-api';
 import { flushSyncQueue } from '../lib/sync-queue';
 import { loadTicket, parkCurrentTicket } from '../lib/ticket-store';
+import { confirmDeleteCheck } from '../lib/delete-check';
 import { Button } from '../ui/button';
 import { ReceiptTicketModal } from '../ui/receipt-ticket-modal';
 import { Screen } from '../ui/screen';
@@ -148,6 +149,21 @@ export default function ChecksScreen() {
                   {formatMxn(check.totalCents)}
                 </Text>
                 <Text style={{ fontSize: type.meta, fontWeight: '700', color: colors.brand }}>Abrir ›</Text>
+                <Pressable
+                  onPress={() =>
+                    confirmDeleteCheck(
+                      // Si todo lo de la cuenta sigue «sin enviar», nada salió a cocina.
+                      { id: check.id, dailyNumber: check.dailyNumber, hasSent: check.pendingKitchenQty < check.itemCount },
+                      () => void refresh(),
+                    )
+                  }
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Eliminar la cuenta ${check.dailyNumber ?? ''}`}
+                  style={{ marginTop: space[6] }}
+                >
+                  <Text style={{ fontSize: type.meta, fontWeight: '700', color: colors.danger }}>Eliminar</Text>
+                </Pressable>
               </View>
             </Pressable>
           ))

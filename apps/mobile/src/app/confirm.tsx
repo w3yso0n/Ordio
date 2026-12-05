@@ -7,6 +7,7 @@ import { isCashClosedError, saleErrorMessage } from '../lib/network';
 import { sendOrder, voidOrder } from '../lib/orders-api';
 import { printer, tryPrint } from '../print';
 import { setTicketItemQty, startNewTicket, useTicket } from '../lib/ticket-store';
+import { confirmDeleteCheck } from '../lib/delete-check';
 import { Button } from '../ui/button';
 import { KitchenTicketModal } from '../ui/kitchen-ticket-modal';
 import { Money } from '../ui/money';
@@ -166,6 +167,22 @@ Si fue un error, el dueño o un admin anula la cuenta en el panel: Caja → Anul
             <Button label="+ Agregar más" variant="secondary" onPress={() => router.back()} disabled={busy} style={{ flex: 1 }} />
             <Button label="Cuentas" variant="ghost" onPress={() => router.push('/checks' as Href)} disabled={busy} style={{ flex: 1 }} />
           </View>
+          {ticket.dailyNumber != null ? (
+            <Pressable
+              onPress={() =>
+                confirmDeleteCheck(
+                  { id: ticket.id, dailyNumber: ticket.dailyNumber, hasSent: ticket.items.some((item) => item.sentQty > 0) },
+                  () => router.replace('/sale'),
+                )
+              }
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={`Eliminar la cuenta ${ticket.dailyNumber}`}
+              style={{ alignSelf: 'center', paddingVertical: space[6], paddingHorizontal: space[12] }}
+            >
+              <Text style={{ fontSize: type.secondary, fontWeight: '700', color: colors.danger }}>Eliminar cuenta</Text>
+            </Pressable>
+          ) : null}
         </View>
       }
     >
