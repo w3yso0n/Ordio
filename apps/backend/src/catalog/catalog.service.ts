@@ -55,7 +55,11 @@ export class CatalogService {
         branchId: u.branchId,
       })),
       // Para el encabezado del ticket (cada negocio el suyo), también sin internet.
-      business: { name: organization?.name ?? null, branchName: branch?.name ?? null },
+      business: {
+        name: organization?.name ?? null,
+        branchName: branch?.name ?? null,
+        askCheckName: Boolean(organization?.askCheckName),
+      },
       serverTime: new Date().toISOString(),
     };
   }

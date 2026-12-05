@@ -137,6 +137,7 @@ function upsertBody(order: LocalOrder, session: CachedSession) {
     cashierUserId: session.openedByUserId,
     cashRegisterSessionId: apiSessionId(session.id),
     clientCreatedAt: order.createdAt,
+    tableLabel: order.tableLabel?.trim() || null,
     items: order.items.map((item) => ({
       id: item.id,
       productId: item.productId,
@@ -220,7 +221,7 @@ export async function fetchOrder(id: string): Promise<LocalOrder> {
     const data: ServerOrder = await apiFetch(`/orders/${id}`);
     const order = orderFromServer(data);
     saveLocalCheck(order);
-    if (order.dailyNumber != null) bumpLocalDailyNumber(order.dailyNumber);
+    if (order.dailyNumber != null) bumpLocalDailyNumber(order.dailyNumber, order.createdAt);
     return order;
   } catch (err) {
     const local = findLocalCheck(id);
@@ -245,7 +246,7 @@ export async function saveOrder(order: LocalOrder): Promise<LocalOrder> {
     });
     const saved = orderFromServer(data);
     saveLocalCheck(saved);
-    if (saved.dailyNumber != null) bumpLocalDailyNumber(saved.dailyNumber);
+    if (saved.dailyNumber != null) bumpLocalDailyNumber(saved.dailyNumber, saved.createdAt);
     return saved;
   } catch (err) {
     if (!shouldQueueLocally(err)) throw err;

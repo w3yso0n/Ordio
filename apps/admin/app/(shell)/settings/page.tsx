@@ -174,6 +174,30 @@ export default function SettingsPage() {
           </Panel>
 
           <Panel className="mt-5 p-5 md:mt-6 md:p-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-semibold text-foreground md:text-base">Nombre en cada cuenta</h2>
+                <p className="mt-1 text-sm text-muted">
+                  {org.askCheckName
+                    ? 'La caja muestra un campo para anotar de quién es la cuenta (ej. «Abraham»). Sale en Cuentas, en la comanda de cocina y en el ticket.'
+                    : 'Préndelo si quieres anotar de quién es cada cuenta (ej. «Abraham»), además de su número.'}
+                </p>
+              </div>
+              <Toggle
+                label="Nombre en cada cuenta"
+                checked={Boolean(org.askCheckName)}
+                disabled={!canEdit || busy}
+                onChange={(next) =>
+                  void save(
+                    { askCheckName: next },
+                    next ? 'Listo: la caja pedirá el nombre de la cuenta.' : 'La caja ya no pedirá el nombre de la cuenta.',
+                  )
+                }
+              />
+            </div>
+          </Panel>
+
+          <Panel className="mt-5 p-5 md:mt-6 md:p-6">
             <SectionTitle title="Tu negocio" description="El nombre sale en los tickets y sirve para entrar al panel." />
             {error ? <Alert>{error}</Alert> : null}
             <form onSubmit={onSaveBusiness} className="grid gap-4 md:grid-cols-2">

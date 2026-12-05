@@ -19,7 +19,7 @@ export type CachedCatalog = {
   products: CatalogProduct[];
   categories: CatalogCategory[];
   /** Nombre del negocio y la sucursal para el ticket. */
-  business?: { name: string | null; branchName: string | null } | null;
+  business?: { name: string | null; branchName: string | null; askCheckName?: boolean } | null;
 };
 
 const KEY = 'catalog';
@@ -50,7 +50,7 @@ export function parseCatalogSnapshot(data: {
     freeRule?: { every: number; categoryId: string } | null;
   }>;
   categories?: Array<{ id: string; name: string; isActive?: boolean }>;
-  business?: { name: string | null; branchName: string | null } | null;
+  business?: { name: string | null; branchName: string | null; askCheckName?: boolean } | null;
 }): CachedCatalog {
   return {
     business: data.business ?? null,
@@ -93,4 +93,9 @@ export function saveCachedCashiers(cashiers: Array<{ id: string; displayName: st
     CASHIERS_KEY,
     cashiers.map((c) => ({ id: c.id, displayName: c.displayName, pinHash: c.pinHash ?? null })),
   );
+}
+
+/** El negocio pide un nombre para cada cuenta (ej. «Abraham»). Ajustes del panel. */
+export function asksCheckName(): boolean {
+  return Boolean(loadCachedCatalog()?.business?.askCheckName);
 }

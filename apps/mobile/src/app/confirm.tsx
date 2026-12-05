@@ -4,9 +4,11 @@ import { router, type Href } from 'expo-router';
 import { formatMxn, type KitchenTicketPayload } from '@ordio/shared';
 import { pendingKitchenQty, type LocalOrderItem } from '../lib/order-engine';
 import { isCashClosedError, saleErrorMessage } from '../lib/network';
-import { sendOrder, voidOrder } from '../lib/orders-api';
+import { saveOrder, sendOrder, voidOrder } from '../lib/orders-api';
+import { asksCheckName } from '../lib/catalog-cache';
+import { Field } from '../ui/field';
 import { printer, tryPrint } from '../print';
-import { setTicketItemQty, startNewTicket, useTicket } from '../lib/ticket-store';
+import { peekTicket, setTicketItemQty, setTicketName, startNewTicket, useTicket } from '../lib/ticket-store';
 import { confirmDeleteCheck } from '../lib/delete-check';
 import { Button } from '../ui/button';
 import { KitchenTicketModal } from '../ui/kitchen-ticket-modal';
@@ -24,7 +26,16 @@ export default function ConfirmScreen() {
   const [askOpenDay, setAskOpenDay] = useState(false);
   const count = ticket.items.reduce((sum, item) => sum + item.qty, 0);
   const pending = pendingKitchenQty(ticket);
-  const title = ticket.dailyNumber != null ? `Cuenta #${ticket.dailyNumber}` : 'Pedido';
+  const askName = asksCheckName();
+  const numberLabel = ticket.dailyNumber != null ? `Cuenta #${ticket.dailyNumber}` : 'Pedido';
+  const title = ticket.tableLabel ? `${numberLabel} · ${ticket.tableLabel}` : numberLabel;
+
+  /** Cuenta ya guardada: el nombre nuevo se sube al salir del campo. */
+  function saveName() {
+    const current = peekTicket();
+    if (current.dailyNumber == null || current.items.length === 0) return;
+    void saveOrder(current).catch(() => {});
+  }
 
   async function handleSend() {
     if (busy || pending === 0) return;
@@ -193,6 +204,20 @@ Si fue un error, el dueño o un admin anula la cuenta en el panel: Caja → Anul
         onBack={() => router.back()}
       />
       <ScrollView style={{ flex: 1, marginTop: space[16] }} contentContainerStyle={{ gap: space[8], paddingBottom: space[16] }}>
+        {askName ? (
+          <View style={{ marginBottom: space[8] }}>
+            <Field
+              label="Nombre de la cuenta"
+              placeholder="Ej. Abraham"
+              value={ticket.tableLabel ?? ''}
+              onChangeText={setTicketName}
+              onBlur={saveName}
+              maxLength={40}
+              autoCapitalize="words"
+              returnKeyType="done"
+            />
+          </View>
+        ) : null}
         {ticket.items.map((item) => {
           const itemPending = Math.max(0, item.qty - item.sentQty);
           return (

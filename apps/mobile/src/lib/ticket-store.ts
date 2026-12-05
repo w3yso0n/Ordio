@@ -56,6 +56,12 @@ export function setTicketItemQty(itemId: string, qty: number) {
   emit();
 }
 
+/** Nombre de la cuenta (ej. «Abraham»), si el negocio lo pide. */
+export function setTicketName(name: string) {
+  ticket = { ...ticket, tableLabel: name.slice(0, 40) || null };
+  emit();
+}
+
 export function loadTicket(order: LocalOrder) {
   ticket = order;
   emit();

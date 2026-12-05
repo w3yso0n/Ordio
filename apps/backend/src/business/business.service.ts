@@ -240,6 +240,7 @@ export class BusinessService {
         name: organization.name,
         businessType: organization.businessType,
         simpleMode: organization.simpleMode,
+        askCheckName: organization.askCheckName,
       },
       canEdit: access.role === 'owner' || access.role === 'admin',
       branches: branches
@@ -248,7 +249,10 @@ export class BusinessService {
     };
   }
 
-  async updateSettings(auth: JwtPayload, data: { name?: string; businessType?: string | null; simpleMode?: boolean }) {
+  async updateSettings(
+    auth: JwtPayload,
+    data: { name?: string; businessType?: string | null; simpleMode?: boolean; askCheckName?: boolean },
+  ) {
     const access = await loadAdminAccess(auth);
     if (access.role === 'manager') throw new ForbiddenException('Solo el dueño puede cambiar los ajustes.');
     const manager = getTenantManager();
@@ -261,6 +265,7 @@ export class BusinessService {
     }
     if (data.businessType !== undefined) organization.businessType = data.businessType?.trim() || null;
     if (data.simpleMode !== undefined) organization.simpleMode = data.simpleMode;
+    if (data.askCheckName !== undefined) organization.askCheckName = data.askCheckName;
     await manager.save(organization);
     return this.getSettings(auth);
   }

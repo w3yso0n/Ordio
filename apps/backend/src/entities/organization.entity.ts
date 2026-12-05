@@ -25,6 +25,10 @@ export class Organization {
   @Column({ name: 'simple_mode', type: 'boolean', default: true })
   simpleMode: boolean;
 
+  /** La caja pide un nombre para cada cuenta (ej. «Abraham»); se guarda en orders.table_label. */
+  @Column({ name: 'ask_check_name', type: 'boolean', default: false })
+  askCheckName: boolean;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

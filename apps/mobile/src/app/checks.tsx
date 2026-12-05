@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { formatMxn, type ReceiptPayload } from '@ordio/shared';
+import { businessDateIso, DEFAULT_TIME_ZONE, formatMxn, type ReceiptPayload } from '@ordio/shared';
 import { fetchOrder, listOpenChecks, listPaidSales, saveOrder, type LocalPaidSale, type OpenCheckSummary } from '../lib/orders-api';
 import { flushSyncQueue } from '../lib/sync-queue';
 import { loadTicket, parkCurrentTicket } from '../lib/ticket-store';
@@ -18,6 +18,13 @@ function timeAgo(iso: string) {
   if (mins < 60) return `hace ${mins} min`;
   const hours = Math.round(mins / 60);
   return `hace ${hours} h`;
+}
+
+/** «Del 2 dic» si la cuenta es de otro día de negocio (sus números no son los de hoy). */
+function otherDayLabel(iso: string) {
+  const date = new Date(iso);
+  if (businessDateIso(date) === businessDateIso()) return null;
+  return `Del ${date.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', timeZone: DEFAULT_TIME_ZONE })}`;
 }
 
 function startFreshAccount() {
@@ -107,7 +114,7 @@ export default function ChecksScreen() {
               key={check.id}
               onPress={() => void openCheck(check)}
               accessibilityRole="button"
-              accessibilityLabel={`Cuenta ${check.dailyNumber ?? ''}, ${formatMxn(check.totalCents)}`}
+              accessibilityLabel={`Cuenta ${check.dailyNumber ?? ''}${check.tableLabel ? ` ${check.tableLabel}` : ''}, ${formatMxn(check.totalCents)}`}
               style={({ pressed }) => [
                 {
                   backgroundColor: pressed ? colors.brandSoft : colors.surface,
@@ -135,9 +142,15 @@ export default function ChecksScreen() {
                 <Text style={[{ fontSize: 18, fontWeight: '800', color: colors.onInk }, tabular]}>#{check.dailyNumber ?? '—'}</Text>
               </View>
               <View style={{ flex: 1, gap: 6 }}>
+                {check.tableLabel ? (
+                  <Text numberOfLines={1} style={{ fontSize: type.body, fontWeight: '700', color: colors.textPrimary }}>
+                    {check.tableLabel}
+                  </Text>
+                ) : null}
                 <Text style={{ fontSize: type.secondary, color: colors.textSecondary }}>
                   {check.itemCount} {check.itemCount === 1 ? 'artículo' : 'artículos'} · {timeAgo(check.createdAt)}
                 </Text>
+                {otherDayLabel(check.createdAt) ? <Pill label={otherDayLabel(check.createdAt)!} tone="warning" /> : null}
                 {check.pendingKitchenQty > 0 ? (
                   <Pill label={`${check.pendingKitchenQty} sin enviar`} tone="brand" />
                 ) : (

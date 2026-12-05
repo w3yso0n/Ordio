@@ -1,4 +1,4 @@
-import type { ReceiptPayload } from '@ordio/shared';
+import { businessDateIso, type ReceiptPayload } from '@ordio/shared';
 import { kvGetJson, kvSet, kvSetJson } from './kv';
 import { pendingKitchenQty } from './order-engine';
 import type { LocalOrder } from './order-engine';
@@ -76,16 +76,32 @@ export function findLocalCheck(orderId: string): LocalOrder | null {
   return loadLocalChecks().find((item) => item.id === orderId) ?? null;
 }
 
+/**
+ * Contador local de comandas (solo cuando la cuenta aún no llega al servidor).
+ * Va por día de negocio (cambia a las 5:00), igual que el del servidor, para no arrastrar números de ayer.
+ */
+type DailyCounter = { date: string; last: number };
+
+function readDailyCounter(): DailyCounter {
+  const today = businessDateIso();
+  const stored = kvGetJson<DailyCounter | number>(DAILY_KEY);
+  if (stored && typeof stored === 'object' && stored.date === today) return stored;
+  return { date: today, last: 0 };
+}
+
 export function nextLocalDailyNumber(): number {
-  const current = Number(kvGetJson<number>(DAILY_KEY) ?? 0);
-  const next = current + 1;
-  kvSetJson(DAILY_KEY, next);
+  const counter = readDailyCounter();
+  const next = counter.last + 1;
+  kvSetJson(DAILY_KEY, { date: counter.date, last: next });
   return next;
 }
 
-export function bumpLocalDailyNumber(value: number) {
-  const current = Number(kvGetJson<number>(DAILY_KEY) ?? 0);
-  if (value > current) kvSetJson(DAILY_KEY, value);
+/** El servidor asignó `value` hoy: el contador local sigue desde ahí para no repetirlo. */
+export function bumpLocalDailyNumber(value: number, createdAt?: string) {
+  const counter = readDailyCounter();
+  // Una cuenta de otro día (abierta desde ayer) no mueve el contador de hoy.
+  if (createdAt && businessDateIso(new Date(createdAt)) !== counter.date) return;
+  if (value > counter.last) kvSetJson(DAILY_KEY, { date: counter.date, last: value });
 }
 
 export function ensureDailyNumber(order: LocalOrder): LocalOrder {

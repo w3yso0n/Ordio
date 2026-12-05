@@ -43,7 +43,7 @@ export const upsertOrderSchema = z.object({
   branchId: z.string().uuid(),
   cashierUserId: z.string().uuid(),
   cashRegisterSessionId: z.string().uuid().nullable().optional(),
-  tableLabel: z.string().nullable().optional(),
+  tableLabel: z.string().trim().max(40).nullable().optional(),
   note: z.string().nullable().optional(),
   clientCreatedAt: z.string().datetime(),
   items: z.array(orderItemSchema).min(1),
@@ -190,6 +190,7 @@ export const updateSettingsSchema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
   businessType: z.string().trim().max(40).optional().nullable(),
   simpleMode: z.boolean().optional(),
+  askCheckName: z.boolean().optional(),
 });
 
 export const changePasswordSchema = z.object({

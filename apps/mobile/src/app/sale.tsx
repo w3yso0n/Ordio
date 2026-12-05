@@ -253,7 +253,7 @@ export default function SaleScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: colors.onBrand, fontSize: 17, fontWeight: '800' }}>
-                  {ticket.dailyNumber != null ? `Cuenta #${ticket.dailyNumber}` : 'Ver pedido'}
+                  {ticket.dailyNumber != null ? `Cuenta #${ticket.dailyNumber}${ticket.tableLabel ? ` · ${ticket.tableLabel}` : ''}` : 'Ver pedido'}
                 </Text>
                 {pending > 0 && ticket.items.some((item) => item.sentQty > 0) ? (
                   <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: type.meta, fontWeight: '600' }}>

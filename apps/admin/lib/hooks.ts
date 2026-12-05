@@ -5,7 +5,14 @@ import { api } from './api';
 
 export type Branch = { id: string; name: string };
 export type PanelRole = 'owner' | 'admin' | 'manager';
-export type Organization = { id: string; name: string; businessType: string | null; simpleMode: boolean };
+export type Organization = {
+  id: string;
+  name: string;
+  businessType: string | null;
+  simpleMode: boolean;
+  /** Solo en Ajustes: la caja pide un nombre para cada cuenta. */
+  askCheckName?: boolean;
+};
 export type Me = {
   userId: string;
   displayName: string;
